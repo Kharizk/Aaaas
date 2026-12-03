@@ -22,14 +22,28 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({ products, setP
     const [isScanning, setIsScanning] = useState(false);
     const scannerRef = useRef<Html5QrcodeScanner | null>(null);
 
+    const defaultCartonUnitId = React.useMemo(() => {
+        const cartonUnit = units.find(u => {
+            const n = (u.name || '').trim().toLowerCase();
+            return n.includes('كرتون') || n.includes('كارتون') || n.includes('carton') || n === 'ctn';
+        });
+        return cartonUnit?.id || units[0]?.id || '';
+    }, [units]);
+
     // Quick Add New Product to DB
     const [showNewProductForm, setShowNewProductForm] = useState(false);
     const [newProdCode, setNewProdCode] = useState('');
     const [newProdName, setNewProdName] = useState('');
     const [newProdPrice, setNewProdPrice] = useState('');
-    const [newProdUnitId, setNewProdUnitId] = useState(units[0]?.id || '');
+    const [newProdUnitId, setNewProdUnitId] = useState(defaultCartonUnitId);
     const [newProdStock, setNewProdStock] = useState('');
     const [isSavingNew, setIsSavingNew] = useState(false);
+
+    useEffect(() => {
+        if (!newProdUnitId && defaultCartonUnitId) {
+            setNewProdUnitId(defaultCartonUnitId);
+        }
+    }, [defaultCartonUnitId, newProdUnitId]);
 
     // Filter products: exact code matching only for codes
     const trimmedQuery = searchQuery.trim().toLowerCase();
@@ -47,7 +61,7 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({ products, setP
         setNewProdCode(prefillCode.trim());
         setNewProdName(prefillName.trim());
         setNewProdPrice('');
-        setNewProdUnitId(units[0]?.id || '');
+        setNewProdUnitId(defaultCartonUnitId);
         setNewProdStock('');
         setShowNewProductForm(true);
     };
@@ -183,7 +197,7 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({ products, setP
                 id: crypto.randomUUID(),
                 code: cleanCode,
                 name: cleanName,
-                unitId: newProdUnitId || units[0]?.id || '',
+                unitId: newProdUnitId || defaultCartonUnitId,
                 price: newProdPrice.trim() || '0',
                 stock: stockVal,
                 color: '#ffffff',

@@ -1356,7 +1356,7 @@ const AppContent: React.FC = () => {
       case 'users':
         return <UserManager currentUser={currentUser} branches={branches} />;
       case 'price_tags':
-        return <PriceTagGenerator products={products} units={units} />;
+        return <PriceTagGenerator products={products} setProducts={setProducts} units={units} />;
       case 'offers':
         return <OfferGenerator products={products} units={units} />;
       case 'price_groups':

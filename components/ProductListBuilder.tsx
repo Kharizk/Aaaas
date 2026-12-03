@@ -24,11 +24,19 @@ interface ProductListBuilderProps {
 export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products, setProducts, units, onNewProductsAdded, initialListParams, clearInitialParams }) => {
   const { notify } = useNotification();
   const generateId = () => crypto.randomUUID();
-  const createEmptyRow = (): ListRow => ({
-    id: generateId(), code: '', name: '', unitId: '', qty: '', cartonQty: '', expiryDate: '', note: '', isDismissed: false
+  const defaultUnitId = useMemo(() => {
+    const cartonUnit = units.find(u => {
+      const n = (u.name || '').trim().toLowerCase();
+      return n.includes('كرتون') || n.includes('كارتون') || n.includes('carton') || n === 'ctn';
+    });
+    return cartonUnit?.id || units[0]?.id || '';
+  }, [units]);
+
+  const createEmptyRow = (unitIdOverride?: string): ListRow => ({
+    id: generateId(), code: '', name: '', unitId: unitIdOverride ?? defaultUnitId, qty: '', cartonQty: '', expiryDate: '', note: '', isDismissed: false
   });
 
-  const [rows, setRows] = useState<ListRow[]>([createEmptyRow()]);
+  const [rows, setRows] = useState<ListRow[]>(() => [createEmptyRow()]);
   const [listName, setListName] = useState('');
   const [listDate, setListDate] = useState(new Date().toISOString().split('T')[0]);
   const [listType, setListType] = useState<ListType>('inventory');
@@ -108,6 +116,13 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
   useEffect(() => {
     setSelectedIndex(0);
   }, [searchTerm]);
+
+  useEffect(() => {
+    if (!defaultUnitId) return;
+    setRows(prev =>
+      prev.map(r => (!r.unitId && !r.name.trim() && !r.code.trim() ? { ...r, unitId: defaultUnitId } : r))
+    );
+  }, [defaultUnitId]);
 
   // Global Shortcut for Quick Scan (F9)
   useEffect(() => {
@@ -249,7 +264,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
             id: crypto.randomUUID(),
             code: finalCode,
             name: cleanName,
-            unitId: row.unitId || units[0]?.id || '',
+            unitId: row.unitId || defaultUnitId,
             price: '0',
             stock: row.qty !== '' && !isNaN(Number(row.qty)) ? Number(row.qty) : 0,
             expiryDate: row.expiryDate || undefined,
@@ -330,7 +345,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
               const unitRaw = findVal(['unit', 'وحدة', 'عبوة']) || '';
               const expiryDate = findVal(['date', 'expiry', 'تاريخ', 'صلاحية']) || '';
 
-              const matchedUnit = units.find(u => u.name === unitRaw || (unitRaw && u.name.includes(unitRaw)))?.id || '';
+              const matchedUnit = units.find(u => u.name === unitRaw || (unitRaw && u.name.includes(unitRaw)))?.id || defaultUnitId;
 
               let finalName = name;
               let finalUnit = matchedUnit;
@@ -466,6 +481,9 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                         if (!finalUnitId && item.unit) {
                             finalUnitId = units.find(u => u.name.includes(item.unit) || item.unit?.includes(u.name))?.id || '';
                         }
+                        if (!finalUnitId) {
+                            finalUnitId = defaultUnitId;
+                        }
 
                         if (!existingProduct && extractedName && extractedName !== 'UNKNOWN') {
                             if (!foundNewProducts.some(np => np.name === extractedName)) {
@@ -474,7 +492,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                                     code: extractedCode || `AUTO-${Math.floor(Math.random() * 10000)}`,
                                     name: extractedName,
                                     category: item.category ? String(item.category).trim() : undefined,
-                                    unitId: finalUnitId || '',
+                                    unitId: finalUnitId || defaultUnitId,
                                     price: item.price ? String(item.price) : '0',
                                     color: '#ffffff'
                                 });
@@ -598,6 +616,9 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
         if (!finalUnitId && item.unit) {
             finalUnitId = units.find(u => u.name.includes(item.unit) || item.unit?.includes(u.name))?.id || '';
         }
+        if (!finalUnitId) {
+            finalUnitId = defaultUnitId;
+        }
 
         if (!existingProduct && extractedName && extractedName !== 'UNKNOWN') {
             if (!foundNewProducts.some(np => np.name === extractedName)) {
@@ -606,7 +627,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                     code: extractedCode || `AUTO-${Math.floor(Math.random() * 10000)}`,
                     name: extractedName,
                     category: item.category ? String(item.category).trim() : undefined,
-                    unitId: finalUnitId || '',
+                    unitId: finalUnitId || defaultUnitId,
                     price: item.price ? String(item.price) : '0',
                     color: '#ffffff'
                 });
@@ -683,7 +704,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
   };
 
   const selectProductForRow = (rowId: string, product: Product) => {
-    setRows(prev => prev.map(row => row.id === rowId ? { ...row, code: product.code, name: product.name, unitId: product.unitId } : row));
+    setRows(prev => prev.map(row => row.id === rowId ? { ...row, code: product.code, name: product.name, unitId: product.unitId || row.unitId || defaultUnitId } : row));
     setActiveSearch(null);
     setSearchTerm('');
     setTimeout(() => { const qtyInput = document.getElementById(`qty-${rowId}`); if (qtyInput) qtyInput.focus(); }, 50);
@@ -737,7 +758,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
       targetRowId: rowId,
       code: (prefillCode || row?.code || '').trim(),
       name: (prefillName || row?.name || '').trim(),
-      unitId: row?.unitId || units[0]?.id || '',
+      unitId: row?.unitId || defaultUnitId,
       price: '',
       costPrice: '',
       qty: row?.qty !== undefined && row?.qty !== '' ? String(row.qty) : '',
@@ -774,7 +795,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
         id: crypto.randomUUID(),
         code: cleanCode,
         name: cleanName,
-        unitId: quickAddProductModal.unitId || units[0]?.id || '',
+        unitId: quickAddProductModal.unitId || defaultUnitId,
         price: quickAddProductModal.price.trim() || '0',
         costPrice: quickAddProductModal.costPrice.trim() || undefined,
         stock: quickAddProductModal.qty !== '' ? Number(quickAddProductModal.qty) || 0 : 0,

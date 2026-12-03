@@ -60,6 +60,7 @@ interface ToastMessage {
 
 interface PriceTagGeneratorProps {
   products: Product[];
+  setProducts?: React.Dispatch<React.SetStateAction<Product[]>>;
   units: Unit[];
 }
 
@@ -69,11 +70,14 @@ const generateId = () => {
     : Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
 };
 
-export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, units }) => {
+export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, setProducts, units }) => {
   const { settings } = useSystemSettings();
   const [selectedTags, setSelectedTags] = useState<SelectedTag[]>([]);
   const [activeTagIds, setActiveTagIds] = useState<string[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [autoSyncProductPrice, setAutoSyncProductPrice] = useState(true);
+  const [priceSyncStatus, setPriceSyncStatus] = useState<string | null>(null);
+  const priceSyncTimerRef = useRef<number | null>(null);
 
   const addToast = (message: string, type: 'success' | 'error' | 'info' | 'warning' = 'info') => {
     const id = generateId();
@@ -186,11 +190,77 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
     finally { setIsLoadingLists(false); }
   };
 
+  useEffect(() => {
+    return () => {
+      if (priceSyncTimerRef.current) window.clearTimeout(priceSyncTimerRef.current);
+    };
+  }, []);
+
+  const normalizeNumericPrice = (raw: string) => {
+    const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
+    return raw
+      .trim()
+      .replace(/[٠-٩]/g, d => String(arabicDigits.indexOf(d)))
+      .replace(/٫/g, '.');
+  };
+
+  const findLinkedProduct = (tag: SelectedTag) => {
+    if (tag.productId) {
+      const byId = products.find(p => p.id === tag.productId);
+      if (byId) return byId;
+    }
+    const cleanName = tag.name.trim().toLowerCase();
+    if (!cleanName || cleanName === 'صنف جديد') return undefined;
+    return products.find(p => p.name.trim().toLowerCase() === cleanName);
+  };
+
+  const syncTagPricesToProducts = async (tagsToSync: SelectedTag[], showFeedback = false): Promise<number> => {
+    const updatedProductsMap = new Map<string, Product>();
+
+    for (const tag of tagsToSync) {
+      const cleanPrice = normalizeNumericPrice(tag.price || '');
+      if (!cleanPrice || isNaN(Number(cleanPrice)) || Number(cleanPrice) < 0) continue;
+
+      const matchedProduct = findLinkedProduct(tag);
+      if (!matchedProduct) continue;
+
+      const currentProd = updatedProductsMap.get(matchedProduct.id) || matchedProduct;
+      const cleanOriginal = normalizeNumericPrice(tag.originalPrice || '');
+      const priceChanged = String(currentProd.price ?? '') !== cleanPrice;
+      const originalChanged = cleanOriginal !== '' && !isNaN(Number(cleanOriginal)) && String(currentProd.originalPrice ?? '') !== cleanOriginal;
+
+      if (priceChanged || originalChanged) {
+        updatedProductsMap.set(matchedProduct.id, {
+          ...currentProd,
+          price: cleanPrice,
+          ...(cleanOriginal && !isNaN(Number(cleanOriginal)) ? { originalPrice: cleanOriginal } : {}),
+        });
+      }
+    }
+
+    if (updatedProductsMap.size === 0) return 0;
+
+    const productsToSave = Array.from(updatedProductsMap.values());
+    setProducts?.(prev => prev.map(p => updatedProductsMap.get(p.id) || p));
+    await Promise.all(productsToSave.map(p => db.products.upsert(p)));
+
+    if (showFeedback) {
+      addToast(
+        productsToSave.length === 1
+          ? `تم حفظ سعر "${productsToSave[0].name}" (${productsToSave[0].price}) في قاعدة البيانات`
+          : `تم تحديث أسعار ${productsToSave.length} منتج في قاعدة البيانات`,
+        'success'
+      );
+    }
+    return productsToSave.length;
+  };
+
   const handleSaveProject = async () => {
     if (!listName.trim()) { addToast("الرجاء إدخل اسم المشروع", "error"); return; }
     if (selectedTags.length === 0) { addToast("المشروع فارغ", "warning"); return; }
     setIsSaving(true);
     try {
+      const syncedCount = autoSyncProductPrice ? await syncTagPricesToProducts(selectedTags, false) : 0;
       const listData = { 
         id: activeListId || generateId(), 
         name: listName.trim(), 
@@ -204,7 +274,12 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
       await db.tagLists.upsert(listData);
       setActiveListId(listData.id);
       fetchSavedLists();
-      addToast("تم الحفظ بنجاح", "success");
+      addToast(
+        syncedCount > 0
+          ? `تم حفظ المشروع وتحديث سعر ${syncedCount} منتج في القاعدة`
+          : "تم الحفظ بنجاح",
+        "success"
+      );
     } catch (e) { 
       console.error("Save Project Error:", e);
       addToast("خطأ في الحفظ", "error"); 
@@ -311,6 +386,46 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
 
   const updateTag = (id: string, updates: Partial<SelectedTag>) => {
     setSelectedTags(prev => prev.map(tag => tag.id === id ? { ...tag, ...updates } : tag));
+  };
+
+  const handleTagPriceChange = (tag: SelectedTag, rawPrice: string) => {
+    updateTag(tag.id, { price: rawPrice });
+    if (!autoSyncProductPrice) return;
+
+    if (priceSyncTimerRef.current) window.clearTimeout(priceSyncTimerRef.current);
+    const clean = normalizeNumericPrice(rawPrice);
+    if (!clean || isNaN(Number(clean)) || Number(clean) < 0) return;
+
+    const updatedTag = { ...tag, price: rawPrice };
+    priceSyncTimerRef.current = window.setTimeout(async () => {
+      try {
+        const count = await syncTagPricesToProducts([updatedTag], false);
+        if (count > 0) {
+          setPriceSyncStatus(`تم حفظ السعر (${clean}) للمنتج`);
+          window.setTimeout(() => setPriceSyncStatus(null), 2500);
+        }
+      } catch (err) {
+        console.error('Error syncing product price:', err);
+      }
+    }, 600);
+  };
+
+  const handleTagPriceBlur = async (tag: SelectedTag) => {
+    if (!autoSyncProductPrice) return;
+    if (priceSyncTimerRef.current) {
+      window.clearTimeout(priceSyncTimerRef.current);
+      priceSyncTimerRef.current = null;
+    }
+    try {
+      const count = await syncTagPricesToProducts([tag], false);
+      if (count > 0) {
+        const clean = normalizeNumericPrice(tag.price || '');
+        setPriceSyncStatus(`تم حفظ السعر (${clean}) للمنتج`);
+        window.setTimeout(() => setPriceSyncStatus(null), 2500);
+      }
+    } catch (err) {
+      console.error('Error syncing product price on blur:', err);
+    }
   };
 
   const handleRemove = (id: string) => {
@@ -1211,16 +1326,61 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                                     <div>
                                         <label className="block text-[10px] font-bold text-sap-primary mb-1.5 uppercase tracking-wider">السعر الحالي</label>
                                         <div className="relative">
-                                            <input type="text" value={activeTag.price} onChange={e => updateTag(activeTag.id, { price: e.target.value })} className="w-full p-2 border border-sap-primary/30 rounded-lg font-mono font-black text-sap-primary text-center bg-sap-primary/5 focus:border-sap-primary focus:ring-2 focus:ring-sap-primary/20 transition-all" />
+                                            <input
+                                              type="text"
+                                              inputMode="decimal"
+                                              value={activeTag.price}
+                                              onFocus={e => e.target.select()}
+                                              onChange={e => handleTagPriceChange(activeTag, e.target.value)}
+                                              onBlur={() => handleTagPriceBlur(activeTag)}
+                                              className="w-full p-2 border border-sap-primary/30 rounded-lg font-mono font-black text-sap-primary text-center bg-sap-primary/5 focus:border-sap-primary focus:ring-2 focus:ring-sap-primary/20 transition-all"
+                                            />
                                         </div>
                                     </div>
                                     <div>
                                         <label className="block text-[10px] font-bold text-red-500 mb-1.5 uppercase tracking-wider">السعر السابق</label>
                                         <div className="relative">
-                                            <input type="text" value={activeTag.originalPrice || ''} onChange={e => updateTag(activeTag.id, { originalPrice: e.target.value })} className="w-full p-2 border border-red-200 rounded-lg font-mono font-bold text-red-500 text-center bg-red-50 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 transition-all" placeholder="0.00" />
+                                            <input
+                                              type="text"
+                                              inputMode="decimal"
+                                              value={activeTag.originalPrice || ''}
+                                              onFocus={e => e.target.select()}
+                                              onChange={e => updateTag(activeTag.id, { originalPrice: e.target.value })}
+                                              onBlur={() => handleTagPriceBlur(activeTag)}
+                                              className="w-full p-2 border border-red-200 rounded-lg font-mono font-bold text-red-500 text-center bg-red-50 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 transition-all"
+                                              placeholder="0.00"
+                                            />
                                         </div>
                                     </div>
                                 </div>
+                                <div className="flex items-center justify-between gap-2 bg-emerald-50/70 border border-emerald-200/80 rounded-lg px-2.5 py-2">
+                                    <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                                        <input
+                                          type="checkbox"
+                                          checked={autoSyncProductPrice}
+                                          onChange={e => setAutoSyncProductPrice(e.target.checked)}
+                                          className="w-3.5 h-3.5 accent-emerald-600 rounded"
+                                        />
+                                        <span className="text-[10px] font-bold text-emerald-900">حفظ السعر تلقائياً للمنتج</span>
+                                    </label>
+                                    {findLinkedProduct(activeTag) ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => syncTagPricesToProducts([activeTag], true)}
+                                          className="text-[10px] font-black text-emerald-700 hover:text-emerald-900 bg-white border border-emerald-200 px-2 py-0.5 rounded-md shadow-2xs transition-colors"
+                                        >
+                                          تحديث الآن
+                                        </button>
+                                    ) : (
+                                        <span className="text-[9px] font-bold text-amber-700">غير مرتبط بمنتج</span>
+                                    )}
+                                </div>
+                                {priceSyncStatus && (
+                                    <div className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-2.5 py-1 flex items-center gap-1.5">
+                                        <CheckCircle2 size={12} className="shrink-0" />
+                                        <span>{priceSyncStatus}</span>
+                                    </div>
+                                )}
                                 <div className="bg-blue-50 p-3 rounded-lg border border-blue-100">
                                     <div className="flex items-center justify-between mb-2">
                                         <label className="block text-[10px] font-bold text-blue-800 uppercase tracking-wider">سعر الكرتون (اختياري)</label>
@@ -1581,7 +1741,15 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                     <button onClick={() => setGlobalStyles(s => ({...s, previewZoom: Math.min(200, s.previewZoom + 10)}))} className="p-1 hover:bg-white hover:shadow-xs rounded text-gray-500 transition-all" title="تكبير"><ZoomIn size={13}/></button>
                 </div>
                 
-                <button onClick={() => window.print()} className="flex items-center gap-1.5 px-4 py-1.5 bg-sap-primary hover:bg-sap-primary-hover text-white rounded-lg hover:shadow-md hover:shadow-sap-primary/10 transition-all text-xs font-black shrink-0">
+                <button
+                    onClick={() => {
+                        if (autoSyncProductPrice) {
+                            void syncTagPricesToProducts(selectedTags, false);
+                        }
+                        window.print();
+                    }}
+                    className="flex items-center gap-1.5 px-4 py-1.5 bg-sap-primary hover:bg-sap-primary-hover text-white rounded-lg hover:shadow-md hover:shadow-sap-primary/10 transition-all text-xs font-black shrink-0"
+                >
                     <Printer size={13}/> 
                     <span>طباعة الصفحة</span>
                 </button>
@@ -1825,6 +1993,7 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                             <tr>
                                 <th className="p-4 w-24">الكود</th>
                                 <th className="p-4">اسم المنتج</th>
+                                <th className="p-4 w-24">السعر</th>
                                 <th className="p-4 w-24">الوحدة</th>
                             </tr>
                         </thead>
@@ -1833,6 +2002,7 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                                 <tr key={p.id} onClick={() => addTag(p)} className={`cursor-pointer transition-colors group ${pickerSelectedIndex === index + 1 ? 'bg-sap-primary text-white' : 'hover:bg-gray-50'}`}>
                                     <td className={`p-4 font-mono font-bold ${pickerSelectedIndex === index + 1 ? 'text-white' : 'text-sap-primary'}`}>{p.code}</td>
                                     <td className="p-4 font-bold text-sm">{p.name}</td>
+                                    <td className={`p-4 font-mono font-black ${pickerSelectedIndex === index + 1 ? 'text-white' : 'text-emerald-700'}`}>{p.price || '0'}</td>
                                     <td className={`p-4 ${pickerSelectedIndex === index + 1 ? 'text-white/80' : 'text-gray-400'}`}>{(units.find(u => u.id === p.unitId))?.name}</td>
                                 </tr>
                             ))}
