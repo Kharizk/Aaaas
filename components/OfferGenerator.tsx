@@ -7,6 +7,7 @@ import { useSystemSettings } from './SystemSettingsContext';
 import { useNotification, useConfirm } from './Notifications';
 import { CurrencySymbolRenderer } from './CurrencySymbolRenderer';
 import { Saudi95Logo } from './Saudi95Logo';
+import { SpecialOfferPoster } from './SpecialOfferPoster';
 import { toPng } from 'html-to-image';
 import { 
   Printer, Plus, Trash2, Search, ZoomIn, ZoomOut, X, Save, FolderOpen, 
@@ -387,6 +388,25 @@ export const OfferGenerator: React.FC<OfferGeneratorProps> = ({ products, units 
     const defaultDec = numberFormat === 'ar' ? '٠٠' : '00';
 
     const [priceMain, priceDec] = displayOfferPrice.includes('.') ? displayOfferPrice.split('.') : [displayOfferPrice, defaultDec];
+
+    // --- DESIGN 9: SPECIAL OFFER SUPERMARKET POSTER ---
+    if (tag.template === 'special_offer_poster') {
+        const posterScaleFactor = Math.min(layoutConfig.widthPerLabel / 210, layoutConfig.heightPerLabel / 297);
+        return (
+            <SpecialOfferPoster
+                tag={tag}
+                scaleFactor={posterScaleFactor}
+                showCuttingBorders={showCuttingBorders}
+                globalBorderColor={globalBorderColor}
+                globalBorderWidth={globalBorderWidth}
+                formatNum={formatNum}
+                defaultOrgName={settings.orgName}
+                currencyType={currencyType}
+                currencyImage={currencyImage}
+                showUnitGlobal={showUnit}
+            />
+        );
+    }
 
     // --- DESIGN 2: MODERN CLEAN (YELLOW/INDUSTRIAL) ---
     if (tag.template === 'modern_clean') {
@@ -1596,6 +1616,62 @@ export const OfferGenerator: React.FC<OfferGeneratorProps> = ({ products, units 
                         <span className="text-[10px] font-black text-center leading-tight text-[#072F20]">اليوم الوطني 96 (عزنا بطبعنا)</span>
                     </button>
 
+                    <button onClick={() => updateTag(activeTag.id, {
+                        template: 'special_offer_poster',
+                        topBannerText: !activeTag.topBannerText || activeTag.topBannerText === 'العروض معك تفرق' ? 'عرض خاص | SPECIAL OFFER' : activeTag.topBannerText,
+                        discountText: !activeTag.discountText || activeTag.discountText === 'خصم 10%' ? 'لوقت محدود فقط! | FOR A LIMITED TIME ONLY!' : activeTag.discountText,
+                        brandName: activeTag.brandName || settings.orgName || 'بشاير | BASHAYER',
+                        brandSubtitle: activeTag.brandSubtitle || 'جودة تستحق الثقة | QUALITY YOU CAN TRUST',
+                        specialPriceLabel: activeTag.specialPriceLabel || 'السعر الخاص | SPECIAL PRICE',
+                        customColors: {
+                            ...activeTag.customColors,
+                            background: activeTag.customColors?.background === '#ffffff' || !activeTag.customColors?.background ? '#F4F6F9' : activeTag.customColors.background
+                        }
+                    })} className={`col-span-2 p-3 border-2 rounded-lg flex items-center justify-between gap-3 transition-all ${activeTag.template === 'special_offer_poster' ? 'border-[#B91C1C] bg-red-50/70 text-[#7F1D1D] ring-2 ring-red-500/20' : 'border-gray-100 hover:border-red-200'}`}>
+                        <div className="flex items-center gap-2.5">
+                            <div className="w-9 h-9 bg-gradient-to-br from-[#B91C1C] to-[#8E1218] rounded-lg flex flex-col items-center justify-center text-white font-black text-[8px] shadow-sm border-b-[4px] border-[#FACC15] shrink-0">
+                                <span>عرض</span>
+                                <span className="text-[6px] text-amber-200">POSTER</span>
+                            </div>
+                            <div className="text-right">
+                                <div className="text-[11px] font-black text-slate-900">بوستر عرض خاص (سوبرماركت)</div>
+                                <div className="text-[9px] text-slate-500 font-bold">تصميم احترافي بصندوق سعر متقطع وشارات الجودة</div>
+                            </div>
+                        </div>
+                    </button>
+
+                    {activeTag.template === 'special_offer_poster' && (
+                        <div className="col-span-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setOrientation('portrait');
+                                    setLabelsPerPage(1);
+                                    setPreviewZoom(50);
+                                    updateTag(activeTag.id, {
+                                        template: 'special_offer_poster',
+                                        name: activeTag.name === 'صنف جديد' ? 'دجاج كامل مجمد' : activeTag.name,
+                                        productSubtitle: activeTag.productSubtitle || 'WHOLE FROZEN CHICKEN',
+                                        offerPrice: activeTag.offerPrice === '0.00' ? '100' : activeTag.offerPrice,
+                                        perPiecePrice: activeTag.perPiecePrice || '10.00',
+                                        perPieceLabel: activeTag.perPieceLabel || 'للحبة | PER PIECE',
+                                        weightBadgeValue: activeTag.weightBadgeValue || '700',
+                                        weightBadgeUnit: activeTag.weightBadgeUnit || 'جرام | GRAM',
+                                        brandName: activeTag.brandName || 'بشاير | BASHAYER',
+                                        brandSubtitle: activeTag.brandSubtitle || 'جودة تستحق الثقة | QUALITY YOU CAN TRUST',
+                                        topBannerText: 'عرض خاص | SPECIAL OFFER',
+                                        discountText: 'لوقت محدود فقط! | FOR A LIMITED TIME ONLY!',
+                                        specialPriceLabel: 'السعر الخاص | SPECIAL PRICE',
+                                    });
+                                    notify('تم ضبط الورقة على بوستر A4 طولي كامل وتجهيز النموذج', 'success');
+                                }}
+                                className="w-full py-2 px-2 bg-[#B91C1C] hover:bg-[#991B1B] text-white rounded-lg text-[10px] font-black transition-all text-center shadow-xs"
+                            >
+                                ضبط كبوستر A4 طولي كامل (1 صفحة كاملة) ✨
+                            </button>
+                        </div>
+                    )}
+
                     <div className="col-span-2 pt-2 border-t border-gray-100 flex items-center justify-between">
                         <button
                             type="button"
@@ -1608,12 +1684,16 @@ export const OfferGenerator: React.FC<OfferGeneratorProps> = ({ products, units 
                                             ? (t.topBannerText || 'عِزّنا بطبعنا')
                                             : (activeTag.template === 'saudi_national_day' || activeTag.template === 'saudi_royal_crest') 
                                                 ? (t.topBannerText || (activeTag.template === 'saudi_royal_crest' ? 'عروض اليوم الوطني الملكية' : 'عروض اليوم الوطني')) 
-                                                : t.topBannerText,
+                                                : activeTag.template === 'special_offer_poster'
+                                                    ? (t.topBannerText || 'عرض خاص | SPECIAL OFFER')
+                                                    : t.topBannerText,
                                         discountText: activeTag.template === 'saudi_nd_95_ezna'
                                             ? (t.discountText || 'عروض اليوم الوطني 96')
                                             : (activeTag.template === 'saudi_national_day' || activeTag.template === 'saudi_royal_crest') 
                                                 ? (t.discountText || (activeTag.template === 'saudi_royal_crest' ? 'نحلم ونحقق • عروض استثنائية' : 'نحلم ونحقق • عروض خاصة')) 
-                                                : t.discountText
+                                                : activeTag.template === 'special_offer_poster'
+                                                    ? (t.discountText || 'لوقت محدود فقط! | FOR A LIMITED TIME ONLY!')
+                                                    : t.discountText
                                     })));
                                 }
                             }}
@@ -1666,10 +1746,79 @@ export const OfferGenerator: React.FC<OfferGeneratorProps> = ({ products, units 
                         <label className="text-[9px] font-black text-red-500 uppercase">نص شارة العرض (كامل)</label>
                         <input type="text" value={activeTag.discountText} onChange={e => updateTag(activeTag.id, { discountText: e.target.value })} className="w-full p-2 border font-bold text-xs rounded text-red-600" placeholder="مثال: خصم 50% / عرض خاص" />
                     </div>
-                    {(activeTag.template === 'yellow_red_banner' || activeTag.template === 'bw_banner' || activeTag.template === 'saudi_fire_offer' || activeTag.template === 'saudi_national_day' || activeTag.template === 'saudi_royal_crest' || activeTag.template === 'saudi_nd_95_ezna') && (
+                    {(activeTag.template === 'yellow_red_banner' || activeTag.template === 'bw_banner' || activeTag.template === 'saudi_fire_offer' || activeTag.template === 'saudi_national_day' || activeTag.template === 'saudi_royal_crest' || activeTag.template === 'saudi_nd_95_ezna' || activeTag.template === 'special_offer_poster') && (
                         <div className="space-y-1">
                             <label className="text-[9px] font-black text-red-500 uppercase">نص البانر العلوي</label>
-                            <input type="text" value={activeTag.topBannerText || ''} onChange={e => updateTag(activeTag.id, { topBannerText: e.target.value })} className="w-full p-2 border font-bold text-xs rounded text-red-600" placeholder="مثال: عِزّنا بطبعنا / عروض اليوم الوطني 96" />
+                            <input type="text" value={activeTag.topBannerText || ''} onChange={e => updateTag(activeTag.id, { topBannerText: e.target.value })} className="w-full p-2 border font-bold text-xs rounded text-red-600" placeholder="مثال: عرض خاص | SPECIAL OFFER" />
+                        </div>
+                    )}
+
+                    {activeTag.template === 'special_offer_poster' && (
+                        <div className="space-y-2.5 pt-2 border-t border-red-100 bg-red-50/40 p-2.5 rounded-lg">
+                            <div className="flex items-center justify-between">
+                                <div className="text-[10px] font-black text-[#991B1B]">تخصيص حقول بوستر العرض الخاص</div>
+                            </div>
+                            <div className="grid grid-cols-4 gap-1.5">
+                                {[
+                                    { label: 'أحمر', hex: '#B91C1C' },
+                                    { label: 'أخضر', hex: '#047857' },
+                                    { label: 'مثلج', hex: '#1D4ED8' },
+                                    { label: 'ملكي', hex: '#1E293B' },
+                                ].map((p) => {
+                                    const active = (activeTag.customColors?.primary || '#B91C1C').toLowerCase() === p.hex.toLowerCase();
+                                    return (
+                                        <button
+                                            key={p.hex}
+                                            type="button"
+                                            onClick={() => updateTag(activeTag.id, { customColors: { ...activeTag.customColors, primary: p.hex } })}
+                                            className={`py-1 px-1.5 rounded border text-[9px] font-black flex items-center justify-center gap-1 transition-all ${
+                                                active ? 'border-slate-900 bg-white shadow-xs ring-1 ring-slate-900/20' : 'border-gray-200 bg-white/80 hover:bg-white'
+                                            }`}
+                                        >
+                                            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.hex }} />
+                                            <span>{p.label}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black text-gray-500">الوصف الفرعي / الإنجليزي للمنتج</label>
+                                <input type="text" value={activeTag.productSubtitle ?? ''} onChange={e => updateTag(activeTag.id, { productSubtitle: e.target.value })} className="w-full p-2 border text-xs rounded bg-white font-bold" placeholder="WHOLE FROZEN CHICKEN" />
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <div className="space-y-1">
+                                    <label className="text-[9px] font-black text-gray-500">اسم البراند / الشركة</label>
+                                    <input type="text" value={activeTag.brandName || ''} onChange={e => updateTag(activeTag.id, { brandName: e.target.value })} className="w-full p-2 border text-xs rounded bg-white font-bold" placeholder="بشاير | BASHAYER" />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[9px] font-black text-gray-500">عنوان صندوق السعر</label>
+                                    <input type="text" value={activeTag.specialPriceLabel || ''} onChange={e => updateTag(activeTag.id, { specialPriceLabel: e.target.value })} className="w-full p-2 border text-xs rounded bg-white font-bold" placeholder="السعر الخاص | SPECIAL PRICE" />
+                                </div>
+                            </div>
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black text-gray-500">شعار الجودة (أسفل البراند)</label>
+                                <input type="text" value={activeTag.brandSubtitle || ''} onChange={e => updateTag(activeTag.id, { brandSubtitle: e.target.value })} className="w-full p-2 border text-xs rounded bg-white" placeholder="جودة تستحق الثقة | QUALITY YOU CAN TRUST" />
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <div className="space-y-1">
+                                    <label className="text-[9px] font-black text-red-700">سعر الحبة الفرعي</label>
+                                    <input type="text" value={activeTag.perPiecePrice || ''} onChange={e => updateTag(activeTag.id, { perPiecePrice: e.target.value })} className="w-full p-2 border text-xs rounded bg-white font-black text-red-700" placeholder="10.00" />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[9px] font-black text-gray-500">تسمية السعر الفرعي</label>
+                                    <input type="text" value={activeTag.perPieceLabel || ''} onChange={e => updateTag(activeTag.id, { perPieceLabel: e.target.value })} className="w-full p-2 border text-xs rounded bg-white font-bold" placeholder="للحبة | PER PIECE" />
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <div className="space-y-1">
+                                    <label className="text-[9px] font-black text-amber-700">رقم شارة الوزن</label>
+                                    <input type="text" value={activeTag.weightBadgeValue || ''} onChange={e => updateTag(activeTag.id, { weightBadgeValue: e.target.value })} className="w-full p-2 border text-xs rounded bg-white font-black text-amber-700" placeholder="700" />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[9px] font-black text-gray-500">وحدة الوزن</label>
+                                    <input type="text" value={activeTag.weightBadgeUnit || ''} onChange={e => updateTag(activeTag.id, { weightBadgeUnit: e.target.value })} className="w-full p-2 border text-xs rounded bg-white font-bold" placeholder="جرام | GRAM" />
+                                </div>
+                            </div>
                         </div>
                     )}
 
@@ -2071,6 +2220,90 @@ export const OfferGenerator: React.FC<OfferGeneratorProps> = ({ products, units 
                             </button>
                         )}
                     </div>
+
+                    {activeTag.template === 'special_offer_poster' && (
+                        <div className="space-y-3 p-3 bg-red-50/50 rounded-xl border border-red-200">
+                            <div className="flex items-center justify-between">
+                                <span className="text-xs font-black text-[#991B1B]">صور المنتج والطبق للبوستر</span>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[10px] font-bold text-slate-700">صورة المنتج الرئيسية (بديل الرسمة)</span>
+                                    {activeTag.customProductImage && (
+                                        <button
+                                            type="button"
+                                            onClick={() => updateTag(activeTag.id, { customProductImage: null })}
+                                            className="text-[10px] font-bold text-red-600 bg-white px-2 py-0.5 rounded border border-red-200"
+                                        >
+                                            إزالة
+                                        </button>
+                                    )}
+                                </div>
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    id={`product-img-upload-${activeTag.id}`}
+                                    className="hidden"
+                                    onChange={(e) => {
+                                        const file = e.target.files?.[0];
+                                        if (file) {
+                                            const reader = new FileReader();
+                                            reader.onloadend = () => {
+                                                updateTag(activeTag.id, { customProductImage: reader.result as string });
+                                            };
+                                            reader.readAsDataURL(file);
+                                        }
+                                    }}
+                                />
+                                <label
+                                    htmlFor={`product-img-upload-${activeTag.id}`}
+                                    className="cursor-pointer w-full py-2 px-3 bg-white hover:bg-red-50 text-red-800 border border-red-300 rounded-lg text-xs font-bold flex items-center justify-center gap-2"
+                                >
+                                    <Upload className="w-3.5 h-3.5" />
+                                    <span>{activeTag.customProductImage ? 'تغيير صورة المنتج' : 'رفع صورة المنتج (PNG / JPG)'}</span>
+                                </label>
+                            </div>
+
+                            <div className="space-y-1.5 pt-2 border-t border-red-200/60">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[10px] font-bold text-slate-700">صورة طبق التقديم الدائري (اختياري)</span>
+                                    {activeTag.customPlatterImage && (
+                                        <button
+                                            type="button"
+                                            onClick={() => updateTag(activeTag.id, { customPlatterImage: null })}
+                                            className="text-[10px] font-bold text-red-600 bg-white px-2 py-0.5 rounded border border-red-200"
+                                        >
+                                            إزالة
+                                        </button>
+                                    )}
+                                </div>
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    id={`platter-img-upload-${activeTag.id}`}
+                                    className="hidden"
+                                    onChange={(e) => {
+                                        const file = e.target.files?.[0];
+                                        if (file) {
+                                            const reader = new FileReader();
+                                            reader.onloadend = () => {
+                                                updateTag(activeTag.id, { customPlatterImage: reader.result as string });
+                                            };
+                                            reader.readAsDataURL(file);
+                                        }
+                                    }}
+                                />
+                                <label
+                                    htmlFor={`platter-img-upload-${activeTag.id}`}
+                                    className="cursor-pointer w-full py-2 px-3 bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 rounded-lg text-xs font-bold flex items-center justify-center gap-2"
+                                >
+                                    <Upload className="w-3.5 h-3.5" />
+                                    <span>{activeTag.customPlatterImage ? 'تغيير صورة الطبق' : 'رفع صورة الطبق'}</span>
+                                </label>
+                            </div>
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -2116,7 +2349,7 @@ export const OfferGenerator: React.FC<OfferGeneratorProps> = ({ products, units 
                         <input type="range" min="10" max="200" value={(activeTag.customColors as any)?.discountFontSize} onChange={e => updateTag(activeTag.id, { customColors: { ...activeTag.customColors, discountFontSize: Number(e.target.value) } })} className="w-full accent-red-600" />
                     </div>
 
-                    {(activeTag.template === 'yellow_red_banner' || activeTag.template === 'bw_banner' || activeTag.template === 'saudi_fire_offer' || activeTag.template === 'saudi_national_day' || activeTag.template === 'saudi_royal_crest' || activeTag.template === 'saudi_nd_95_ezna') && (
+                    {(activeTag.template === 'yellow_red_banner' || activeTag.template === 'bw_banner' || activeTag.template === 'saudi_fire_offer' || activeTag.template === 'saudi_national_day' || activeTag.template === 'saudi_royal_crest' || activeTag.template === 'saudi_nd_95_ezna' || activeTag.template === 'special_offer_poster') && (
                         <>
                             <div className="space-y-2">
                                 <div className="flex justify-between items-center text-[9px] font-black text-gray-600 uppercase">

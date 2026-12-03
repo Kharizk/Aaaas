@@ -1642,7 +1642,7 @@ const AppContent: React.FC = () => {
           onMove={(x, y) => handleMoveWindow(win.id, x, y)}
           onResize={(bounds) => handleResizeWindow(win.id, bounds)}
         >
-          <div className={win.id === 'file_manager' || win.id === 'price_groups' || win.id === 'chicken_prices' || win.id === 'catalog' ? 'h-full print:h-auto' : 'p-4 md:p-6 min-h-full print:p-0'}>
+          <div className={win.id === 'file_manager' || win.id === 'price_groups' || win.id === 'chicken_prices' || win.id === 'catalog' || win.id === 'reports_center' ? 'h-full print:h-auto' : 'p-4 md:p-6 min-h-full print:p-0'}>
             {renderWindowAppContent(win.id)}
           </div>
         </DesktopWindow>

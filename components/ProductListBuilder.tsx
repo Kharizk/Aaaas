@@ -99,6 +99,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
     expiryDate: ''
   });
   const [isSavingNewProduct, setIsSavingNewProduct] = useState(false);
+  const quickAddBackdropMouseDownRef = useRef(false);
 
   const totalQty = rows.reduce((acc, row) => acc + (Number(row.qty) || 0), 0);
   const totalCartonQty = rows.reduce((acc, row) => acc + (Number(row.cartonQty) || 0), 0);
@@ -737,7 +738,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
       code: (prefillCode || row?.code || '').trim(),
       name: (prefillName || row?.name || '').trim(),
       unitId: row?.unitId || units[0]?.id || '',
-      price: '0',
+      price: '',
       costPrice: '',
       qty: row?.qty !== undefined && row?.qty !== '' ? String(row.qty) : '',
       cartonQty: row?.cartonQty !== undefined && row?.cartonQty !== '' ? String(row.cartonQty) : '',
@@ -1541,15 +1542,27 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
       )}
 
       {/* Quick Add New Product Modal (Auto-saved to DB & Inventory) */}
-      {quickAddProductModal.open && (
-          <div className="fixed inset-0 z-[210] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setQuickAddProductModal(prev => ({ ...prev, open: false }))}>
+      {quickAddProductModal.open && typeof document !== 'undefined' && createPortal(
+          <div
+            className="fixed inset-0 z-[1100] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+            onMouseDown={e => {
+              quickAddBackdropMouseDownRef.current = e.target === e.currentTarget;
+            }}
+            onClick={e => {
+              if (e.target === e.currentTarget && quickAddBackdropMouseDownRef.current) {
+                setQuickAddProductModal(prev => ({ ...prev, open: false }));
+              }
+              quickAddBackdropMouseDownRef.current = false;
+            }}
+          >
               <form
                 onSubmit={handleSaveQuickProduct}
+                onMouseDown={e => e.stopPropagation()}
                 onClick={e => e.stopPropagation()}
-                className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-gray-200 overflow-hidden animate-in fade-in zoom-in duration-150"
+                className="bg-white w-full max-w-md max-h-[90vh] rounded-2xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col animate-in fade-in zoom-in duration-150"
                 dir="rtl"
               >
-                  <div className="px-5 py-4 bg-emerald-600 text-white flex items-center justify-between">
+                  <div className="px-5 py-4 bg-emerald-600 text-white flex items-center justify-between shrink-0">
                       <div className="flex items-center gap-2.5">
                           <Plus size={20} />
                           <div>
@@ -1562,7 +1575,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                       </button>
                   </div>
 
-                  <div className="p-5 space-y-3.5 text-xs">
+                  <div className="p-5 space-y-3.5 text-xs overflow-y-auto custom-scrollbar">
                       <div className="grid grid-cols-2 gap-3">
                           <div>
                               <label className="block font-bold text-gray-700 mb-1">كود المنتج / الباركود *</label>
@@ -1570,6 +1583,9 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                                 type="text"
                                 required
                                 value={quickAddProductModal.code}
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter') e.preventDefault();
+                                }}
                                 onChange={e => setQuickAddProductModal(prev => ({ ...prev, code: e.target.value }))}
                                 placeholder="مثال: 628100..."
                                 className="w-full px-3 py-2 border border-gray-200 rounded-xl font-mono font-bold focus:border-emerald-600 outline-none"
@@ -1608,8 +1624,12 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                               <input
                                 type="number"
                                 step="0.01"
+                                min="0"
+                                inputMode="decimal"
                                 value={quickAddProductModal.price}
+                                onFocus={e => e.target.select()}
                                 onChange={e => setQuickAddProductModal(prev => ({ ...prev, price: e.target.value }))}
+                                placeholder="0.00"
                                 className="w-full px-3 py-2 border border-gray-200 rounded-xl font-mono font-bold focus:border-emerald-600 outline-none"
                               />
                           </div>
@@ -1618,7 +1638,10 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                               <input
                                 type="number"
                                 step="0.01"
+                                min="0"
+                                inputMode="decimal"
                                 value={quickAddProductModal.costPrice}
+                                onFocus={e => e.target.select()}
                                 onChange={e => setQuickAddProductModal(prev => ({ ...prev, costPrice: e.target.value }))}
                                 placeholder="اختياري"
                                 className="w-full px-3 py-2 border border-gray-200 rounded-xl font-mono font-bold focus:border-emerald-600 outline-none"
@@ -1631,7 +1654,9 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                               <label className="block font-bold text-gray-700 mb-1">كمية الجرد</label>
                               <input
                                 type="number"
+                                inputMode="decimal"
                                 value={quickAddProductModal.qty}
+                                onFocus={e => e.target.select()}
                                 onChange={e => setQuickAddProductModal(prev => ({ ...prev, qty: e.target.value }))}
                                 placeholder="0"
                                 className="w-full px-3 py-2 border border-gray-200 rounded-xl font-mono font-bold focus:border-emerald-600 outline-none"
@@ -1641,7 +1666,9 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                               <label className="block font-bold text-gray-700 mb-1">كمية الكرتون</label>
                               <input
                                 type="number"
+                                inputMode="decimal"
                                 value={quickAddProductModal.cartonQty}
+                                onFocus={e => e.target.select()}
                                 onChange={e => setQuickAddProductModal(prev => ({ ...prev, cartonQty: e.target.value }))}
                                 placeholder="-"
                                 className="w-full px-3 py-2 border border-gray-200 rounded-xl font-mono font-bold focus:border-emerald-600 outline-none"
@@ -1659,7 +1686,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                       </div>
                   </div>
 
-                  <div className="px-5 py-3.5 bg-gray-50 border-t border-gray-100 flex items-center justify-end gap-2">
+                  <div className="px-5 py-3.5 bg-gray-50 border-t border-gray-100 flex items-center justify-end gap-2 shrink-0">
                       <button
                         type="button"
                         onClick={() => setQuickAddProductModal(prev => ({ ...prev, open: false }))}
@@ -1677,7 +1704,8 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                       </button>
                   </div>
               </form>
-          </div>
+          </div>,
+          document.body
       )}
 
       {/* Confirm Dialog */}

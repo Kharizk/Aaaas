@@ -244,7 +244,7 @@ export interface User {
   lastLogin?: string;
 }
 
-export type OfferTemplate = 'modern_clean' | 'industrial' | 'vibrant_red' | 'discount' | '1plus1' | 'luxury' | 'mega_sale_50' | 'yellow_red_banner' | 'bw_banner' | 'saudi_fire_offer' | 'saudi_national_day' | 'saudi_royal_crest' | 'saudi_nd_95_ezna';
+export type OfferTemplate = 'modern_clean' | 'industrial' | 'vibrant_red' | 'discount' | '1plus1' | 'luxury' | 'mega_sale_50' | 'yellow_red_banner' | 'bw_banner' | 'saudi_fire_offer' | 'saudi_national_day' | 'saudi_royal_crest' | 'saudi_nd_95_ezna' | 'special_offer_poster';
 
 export interface OfferTagVisibility {
   showLogo?: boolean;
@@ -282,6 +282,16 @@ export interface OfferTag {
   bgOpacity?: number;
   bgOverlayDarkness?: number;
   customLogoImage?: string | null;
+  brandName?: string;
+  brandSubtitle?: string;
+  productSubtitle?: string;
+  specialPriceLabel?: string;
+  perPiecePrice?: string;
+  perPieceLabel?: string;
+  weightBadgeValue?: string;
+  weightBadgeUnit?: string;
+  customProductImage?: string | null;
+  customPlatterImage?: string | null;
   visibility?: OfferTagVisibility;
   customColors?: {
     primary?: string;

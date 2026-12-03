@@ -26,9 +26,9 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({ products, setP
     const [showNewProductForm, setShowNewProductForm] = useState(false);
     const [newProdCode, setNewProdCode] = useState('');
     const [newProdName, setNewProdName] = useState('');
-    const [newProdPrice, setNewProdPrice] = useState('0');
+    const [newProdPrice, setNewProdPrice] = useState('');
     const [newProdUnitId, setNewProdUnitId] = useState(units[0]?.id || '');
-    const [newProdStock, setNewProdStock] = useState('0');
+    const [newProdStock, setNewProdStock] = useState('');
     const [isSavingNew, setIsSavingNew] = useState(false);
 
     // Filter products: exact code matching only for codes
@@ -46,9 +46,9 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({ products, setP
     const openNewProductCreator = (prefillCode = '', prefillName = '') => {
         setNewProdCode(prefillCode.trim());
         setNewProdName(prefillName.trim());
-        setNewProdPrice('0');
+        setNewProdPrice('');
         setNewProdUnitId(units[0]?.id || '');
-        setNewProdStock('0');
+        setNewProdStock('');
         setShowNewProductForm(true);
     };
 
@@ -271,6 +271,9 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({ products, setP
                                     type="text"
                                     required
                                     value={newProdCode}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') e.preventDefault();
+                                    }}
                                     onChange={(e) => setNewProdCode(e.target.value)}
                                     placeholder="أدخل الكود أو الباركود..."
                                     className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl font-mono font-bold focus:border-sap-primary outline-none"
@@ -295,8 +298,11 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({ products, setP
                                     <label className="block text-xs font-bold text-gray-700 mb-1">الكمية الفعلية (الجرد)</label>
                                     <input
                                         type="number"
+                                        inputMode="decimal"
                                         value={newProdStock}
+                                        onFocus={(e) => e.target.select()}
                                         onChange={(e) => setNewProdStock(e.target.value)}
+                                        placeholder="0"
                                         className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl font-mono font-black text-center focus:border-sap-primary outline-none"
                                     />
                                 </div>
@@ -305,8 +311,12 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({ products, setP
                                     <input
                                         type="number"
                                         step="0.01"
+                                        min="0"
+                                        inputMode="decimal"
                                         value={newProdPrice}
+                                        onFocus={(e) => e.target.select()}
                                         onChange={(e) => setNewProdPrice(e.target.value)}
+                                        placeholder="0.00"
                                         className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl font-mono font-bold text-center focus:border-sap-primary outline-none"
                                     />
                                 </div>
