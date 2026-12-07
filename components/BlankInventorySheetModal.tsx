@@ -29,6 +29,19 @@ interface BlankInventorySheetModalProps {
   defaultDate?: string;
 }
 
+const DEFAULT_COLUMN_LABELS: Record<string, string> = {
+  serial: '#',
+  code: 'كود الصنف / الباركود',
+  name: 'اسم الصنف',
+  cartonQty: 'الكرتون',
+  qty: 'الكمية',
+  unit: 'الوحدة',
+  cartonPrice: 'سعر الكرتون',
+  piecePrice: 'سعر الحبة',
+  expiry: 'الصلاحية',
+  note: 'ملاحظات',
+};
+
 export const BlankInventorySheetModal: React.FC<BlankInventorySheetModalProps> = ({
   isOpen,
   onClose,
@@ -71,19 +84,27 @@ export const BlankInventorySheetModal: React.FC<BlankInventorySheetModalProps> =
     expiry: initialVisibleColumns.expiry,
     note: initialVisibleColumns.note,
   });
+  const [columnLabels, setColumnLabels] = useState<Record<string, string>>(DEFAULT_COLUMN_LABELS);
+
+  const handleColumnLabelChange = (key: string, value: string) => {
+    setColumnLabels((prev) => ({
+      ...prev,
+      [key]: value,
+    }));
+  };
 
   const activeColumns = useMemo(() => {
     const baseDefs: BlankColumnConfig[] = [
-      { key: 'serial', label: '#', widthPercent: 5, align: 'center' },
-      { key: 'code', label: 'كود الصنف / الباركود', widthPercent: 15, align: 'center' },
-      { key: 'name', label: 'اسم الصنف', widthPercent: 31, align: 'right' },
-      { key: 'cartonQty', label: 'الكرتون', widthPercent: 9, align: 'center' },
-      { key: 'qty', label: 'الكمية', widthPercent: 9, align: 'center' },
-      { key: 'unit', label: 'الوحدة', widthPercent: 9, align: 'center' },
-      { key: 'cartonPrice', label: 'سعر الكرتون', widthPercent: 10, align: 'center' },
-      { key: 'piecePrice', label: 'سعر الحبة', widthPercent: 10, align: 'center' },
-      { key: 'expiry', label: 'الصلاحية', widthPercent: 11, align: 'center' },
-      { key: 'note', label: 'ملاحظات', widthPercent: 14, align: 'right' },
+      { key: 'serial', label: columnLabels.serial ?? DEFAULT_COLUMN_LABELS.serial, widthPercent: 5, align: 'center' },
+      { key: 'code', label: columnLabels.code ?? DEFAULT_COLUMN_LABELS.code, widthPercent: 15, align: 'center' },
+      { key: 'name', label: columnLabels.name ?? DEFAULT_COLUMN_LABELS.name, widthPercent: 31, align: 'right' },
+      { key: 'cartonQty', label: columnLabels.cartonQty ?? DEFAULT_COLUMN_LABELS.cartonQty, widthPercent: 9, align: 'center' },
+      { key: 'qty', label: columnLabels.qty ?? DEFAULT_COLUMN_LABELS.qty, widthPercent: 9, align: 'center' },
+      { key: 'unit', label: columnLabels.unit ?? DEFAULT_COLUMN_LABELS.unit, widthPercent: 9, align: 'center' },
+      { key: 'cartonPrice', label: columnLabels.cartonPrice ?? DEFAULT_COLUMN_LABELS.cartonPrice, widthPercent: 10, align: 'center' },
+      { key: 'piecePrice', label: columnLabels.piecePrice ?? DEFAULT_COLUMN_LABELS.piecePrice, widthPercent: 10, align: 'center' },
+      { key: 'expiry', label: columnLabels.expiry ?? DEFAULT_COLUMN_LABELS.expiry, widthPercent: 11, align: 'center' },
+      { key: 'note', label: columnLabels.note ?? DEFAULT_COLUMN_LABELS.note, widthPercent: 14, align: 'right' },
     ];
 
     const chosen = baseDefs.filter(
@@ -92,7 +113,7 @@ export const BlankInventorySheetModal: React.FC<BlankInventorySheetModalProps> =
 
     const customDefs: BlankColumnConfig[] = customColumns.map((c) => ({
       key: c.id,
-      label: c.name,
+      label: columnLabels[c.id] ?? c.name,
       widthPercent: 11,
       align: 'center',
     }));
@@ -105,7 +126,7 @@ export const BlankInventorySheetModal: React.FC<BlankInventorySheetModalProps> =
       ...c,
       widthPercent: (c.widthPercent / totalWeight) * 100,
     }));
-  }, [columnsState, customColumns]);
+  }, [columnsState, columnLabels, customColumns]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -149,9 +170,10 @@ export const BlankInventorySheetModal: React.FC<BlankInventorySheetModalProps> =
       expiry: true,
       note: true,
     });
+    setColumnLabels(DEFAULT_COLUMN_LABELS);
   };
 
-  const renderBlankSheetTable = (pageIndex: number) => {
+  const renderBlankSheetTable = (pageIndex: number, isPreview: boolean = false) => {
     const startNumber = continuousNumbering ? pageIndex * rowsPerPage + 1 : 1;
 
     return (
@@ -294,7 +316,30 @@ export const BlankInventorySheetModal: React.FC<BlankInventorySheetModalProps> =
                       printColorAdjust: 'exact',
                     }}
                   >
-                    {col.label}
+                    {isPreview ? (
+                      <input
+                        type="text"
+                        value={col.label}
+                        onChange={(e) => handleColumnLabelChange(col.key, e.target.value)}
+                        title="اضغط لتعديل اسم العمود"
+                        aria-label={`تعديل اسم عمود ${col.label}`}
+                        style={{
+                          width: '100%',
+                          background: 'transparent',
+                          border: 'none',
+                          outline: 'none',
+                          padding: 0,
+                          margin: 0,
+                          fontSize: 'inherit',
+                          fontWeight: 'inherit',
+                          color: 'inherit',
+                          textAlign: col.align || 'center',
+                        }}
+                        className="focus:bg-white focus:ring-1 focus:ring-slate-400 rounded-xs transition-colors"
+                      />
+                    ) : (
+                      col.label
+                    )}
                   </th>
                 ))}
               </tr>
@@ -343,17 +388,17 @@ export const BlankInventorySheetModal: React.FC<BlankInventorySheetModalProps> =
   const printPortalNode =
     typeof document !== 'undefined' ? document.getElementById('print-container') : null;
 
-  const columnOptions: { key: keyof typeof columnsState; label: string }[] = [
-    { key: 'serial', label: 'الرقم (#)' },
-    { key: 'code', label: 'كود الصنف' },
-    { key: 'name', label: 'اسم الصنف' },
-    { key: 'cartonQty', label: 'الكرتون' },
-    { key: 'qty', label: 'الكمية' },
-    { key: 'unit', label: 'الوحدة' },
-    { key: 'cartonPrice', label: 'سعر الكرتون' },
-    { key: 'piecePrice', label: 'سعر الحبة' },
-    { key: 'expiry', label: 'الصلاحية' },
-    { key: 'note', label: 'ملاحظات' },
+  const columnOptions: { key: keyof typeof columnsState; defaultLabel: string }[] = [
+    { key: 'serial', defaultLabel: DEFAULT_COLUMN_LABELS.serial },
+    { key: 'code', defaultLabel: DEFAULT_COLUMN_LABELS.code },
+    { key: 'name', defaultLabel: DEFAULT_COLUMN_LABELS.name },
+    { key: 'cartonQty', defaultLabel: DEFAULT_COLUMN_LABELS.cartonQty },
+    { key: 'qty', defaultLabel: DEFAULT_COLUMN_LABELS.qty },
+    { key: 'unit', defaultLabel: DEFAULT_COLUMN_LABELS.unit },
+    { key: 'cartonPrice', defaultLabel: DEFAULT_COLUMN_LABELS.cartonPrice },
+    { key: 'piecePrice', defaultLabel: DEFAULT_COLUMN_LABELS.piecePrice },
+    { key: 'expiry', defaultLabel: DEFAULT_COLUMN_LABELS.expiry },
+    { key: 'note', defaultLabel: DEFAULT_COLUMN_LABELS.note },
   ];
 
   return (
@@ -666,46 +711,100 @@ export const BlankInventorySheetModal: React.FC<BlankInventorySheetModalProps> =
                     )}
                   </div>
 
-                  {/* Columns Checklist */}
+                  {/* Columns Checklist & Rename */}
                   <div className="pt-4 border-t border-slate-200 space-y-2.5">
-                    <div className="flex items-center gap-1.5 text-xs font-black text-slate-800">
-                      <Columns3 size={14} className="text-slate-600" />
-                      <span>أعمدة الجدول</span>
+                    <div>
+                      <div className="flex items-center gap-1.5 text-xs font-black text-slate-800">
+                        <Columns3 size={14} className="text-slate-600" />
+                        <span>أعمدة الجدول وتسمياتها</span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 font-semibold mt-0.5">
+                        عدّل اسم أي عمود هنا أو بالضغط عليه في المعاينة
+                      </p>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1.5">
                       {columnOptions.map((col) => {
                         const checked = columnsState[col.key];
+                        const currentLabel = columnLabels[col.key] ?? col.defaultLabel;
+                        const isRenamed = currentLabel !== col.defaultLabel;
                         return (
-                          <label
+                          <div
                             key={col.key}
-                            className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                            className={`flex items-center gap-2 px-2 py-1.5 rounded-lg border transition-colors ${
                               checked
-                                ? 'bg-white border-slate-400 text-slate-900'
-                                : 'bg-slate-100/70 border-slate-200 text-slate-500'
+                                ? 'bg-white border-slate-300'
+                                : 'bg-slate-100/70 border-slate-200'
                             }`}
                           >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={(e) =>
+                            <button
+                              type="button"
+                              onClick={() =>
                                 setColumnsState((prev) => ({
                                   ...prev,
-                                  [col.key]: e.target.checked,
+                                  [col.key]: !prev[col.key],
                                 }))
                               }
-                              className="sr-only"
-                            />
-                            <span
-                              className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                              aria-label={checked ? `إخفاء عمود ${currentLabel}` : `إظهار عمود ${currentLabel}`}
+                              className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
                                 checked
                                   ? 'bg-slate-900 border-slate-900 text-white'
                                   : 'bg-white border-slate-300'
                               }`}
                             >
                               {checked && <Check size={11} strokeWidth={3} />}
+                            </button>
+                            <input
+                              type="text"
+                              value={currentLabel}
+                              onChange={(e) => handleColumnLabelChange(col.key, e.target.value)}
+                              placeholder={col.defaultLabel}
+                              className={`flex-1 min-w-0 bg-transparent text-xs font-bold outline-none px-1 py-0.5 rounded focus:bg-slate-50 ${
+                                checked ? 'text-slate-900' : 'text-slate-400'
+                              }`}
+                            />
+                            {isRenamed && (
+                              <button
+                                type="button"
+                                onClick={() => handleColumnLabelChange(col.key, col.defaultLabel)}
+                                title={`استعادة الاسم الافتراضي (${col.defaultLabel})`}
+                                aria-label={`استعادة الاسم الافتراضي ${col.defaultLabel}`}
+                                className="p-1 text-slate-400 hover:text-slate-800 rounded transition-colors shrink-0"
+                              >
+                                <RotateCcw size={12} />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                      {customColumns.map((col) => {
+                        const currentLabel = columnLabels[col.id] ?? col.name;
+                        const isRenamed = currentLabel !== col.name;
+                        return (
+                          <div
+                            key={col.id}
+                            className="flex items-center gap-2 px-2 py-1.5 rounded-lg border bg-white border-slate-300"
+                          >
+                            <span className="w-4 h-4 rounded flex items-center justify-center border bg-slate-900 border-slate-900 text-white shrink-0">
+                              <Check size={11} strokeWidth={3} />
                             </span>
-                            <span className="truncate">{col.label}</span>
-                          </label>
+                            <input
+                              type="text"
+                              value={currentLabel}
+                              onChange={(e) => handleColumnLabelChange(col.id, e.target.value)}
+                              placeholder={col.name}
+                              className="flex-1 min-w-0 bg-transparent text-xs font-bold text-slate-900 outline-none px-1 py-0.5 rounded focus:bg-slate-50"
+                            />
+                            {isRenamed && (
+                              <button
+                                type="button"
+                                onClick={() => handleColumnLabelChange(col.id, col.name)}
+                                title={`استعادة الاسم الافتراضي (${col.name})`}
+                                className="p-1 text-slate-400 hover:text-slate-800 rounded transition-colors shrink-0"
+                              >
+                                <RotateCcw size={12} />
+                              </button>
+                            )}
+                          </div>
                         );
                       })}
                     </div>
@@ -803,7 +902,7 @@ export const BlankInventorySheetModal: React.FC<BlankInventorySheetModalProps> =
                         maxWidth: '100%',
                       }}
                     >
-                      {renderBlankSheetTable(pIdx)}
+                      {renderBlankSheetTable(pIdx, true)}
                     </div>
                   ))}
                   {pagesCount > 3 && (
