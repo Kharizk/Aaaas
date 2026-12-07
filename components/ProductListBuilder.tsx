@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Product, Unit, ListType, ListRow, SavedTagList, SelectedTag } from '../types';
+import { Product, Unit, Branch, ListType, ListRow, SavedTagList, SelectedTag } from '../types';
 import { db } from '../services/supabase';
 import { ReportLayout } from './ReportLayout';
 import { BlankInventorySheetModal } from './BlankInventorySheetModal';
@@ -17,12 +17,13 @@ interface ProductListBuilderProps {
   products: Product[];
   setProducts?: React.Dispatch<React.SetStateAction<Product[]>>;
   units: Unit[];
+  branches?: Branch[];
   onNewProductsAdded?: () => void;
   initialListParams?: { listId: string, rowId?: string } | null;
   clearInitialParams?: () => void;
 }
 
-export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products, setProducts, units, onNewProductsAdded, initialListParams, clearInitialParams }) => {
+export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products, setProducts, units, branches = [], onNewProductsAdded, initialListParams, clearInitialParams }) => {
   const { notify } = useNotification();
   const generateId = () => crypto.randomUUID();
   const defaultUnitId = useMemo(() => {
@@ -1137,7 +1138,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                                         className="w-full py-2 px-3 bg-slate-900 text-white rounded-xl text-xs font-black hover:bg-slate-800 transition-colors flex items-center justify-center gap-2 whitespace-nowrap"
                                     >
                                         <FileText size={14} />
-                                        <span>صفحة جرد يدوي فارغة (بدون ترويسة)</span>
+                                        <span>ورقة جرد يدوي فارغة</span>
                                     </button>
                                 </div>
                             </div>
@@ -1156,7 +1157,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                         type="button"
                         onClick={() => setShowBlankSheetModal(true)}
                         className="px-3.5 py-2 bg-white text-gray-800 border border-gray-200 rounded-xl text-xs font-black hover:bg-gray-50 hover:border-gray-300 transition-all shadow-sm flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                        title="تصميم وطباعة صفحة فارغة للجرد اليدوي بدون ترويسة"
+                        title="تصميم وطباعة ورقة جرد يدوي فارغة مع ترويسة بسيطة"
                     >
                         <FileText size={16} className="text-slate-600" /> <span className="hidden sm:inline">ورقة جرد فارغة</span>
                     </button>
@@ -1881,6 +1882,9 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
           onClose={() => setShowBlankSheetModal(false)}
           initialVisibleColumns={visibleColumns}
           customColumns={customColumns}
+          branches={branches}
+          defaultListName={listName}
+          defaultDate={listDate}
       />
     </div>
   );

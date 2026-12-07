@@ -1308,6 +1308,7 @@ const AppContent: React.FC = () => {
             products={products}
             setProducts={setProducts}
             units={units}
+            branches={currentUser.role === 'admin' ? branches : branches.filter(b => b.id === currentUser.branchId)}
             onNewProductsAdded={fetchData}
             initialListParams={targetListParams}
             clearInitialParams={() => setTargetListParams(null)}

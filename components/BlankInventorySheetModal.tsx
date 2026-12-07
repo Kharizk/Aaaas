@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, X, Check, RotateCcw, Columns3, FileSpreadsheet } from 'lucide-react';
+import { Branch } from '../types';
+import { useSystemSettings } from './SystemSettingsContext';
 
 export interface BlankColumnConfig {
   key: string;
@@ -22,6 +24,9 @@ interface BlankInventorySheetModalProps {
     note: boolean;
   };
   customColumns?: { id: string; name: string }[];
+  branches?: Branch[];
+  defaultListName?: string;
+  defaultDate?: string;
 }
 
 export const BlankInventorySheetModal: React.FC<BlankInventorySheetModalProps> = ({
@@ -29,7 +34,20 @@ export const BlankInventorySheetModal: React.FC<BlankInventorySheetModalProps> =
   onClose,
   initialVisibleColumns,
   customColumns = [],
+  branches = [],
+  defaultListName = '',
+  defaultDate = '',
 }) => {
+  const { settings } = useSystemSettings();
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  const [showSimpleHeader, setShowSimpleHeader] = useState<boolean>(true);
+  const [companyName, setCompanyName] = useState<string>('');
+  const [branchName, setBranchName] = useState<string>('');
+  const [warehouseName, setWarehouseName] = useState<string>('');
+  const [listTitle, setListTitle] = useState<string>('');
+  const [sheetDate, setSheetDate] = useState<string>(defaultDate || todayStr);
+
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('portrait');
   const [rowsPerPage, setRowsPerPage] = useState<number>(25);
   const [pagesCount, setPagesCount] = useState<number>(1);
@@ -89,12 +107,26 @@ export const BlankInventorySheetModal: React.FC<BlankInventorySheetModalProps> =
     }));
   }, [columnsState, customColumns]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    setCompanyName((prev) => prev || settings.orgName || '');
+    setBranchName((prev) => prev || (branches.length === 1 ? branches[0].name : ''));
+    setListTitle((prev) => prev || defaultListName || '');
+    setSheetDate((prev) => prev || defaultDate || new Date().toISOString().split('T')[0]);
+  }, [isOpen, settings.orgName, branches, defaultListName, defaultDate]);
+
   if (!isOpen) return null;
 
   const lineColor = borderStyle === 'crisp' ? '#1E293B' : '#94A3B8';
   const headerBg = borderStyle === 'crisp' ? '#F1F5F9' : '#F8FAFC';
 
   const handleReset = () => {
+    setShowSimpleHeader(true);
+    setCompanyName(settings.orgName || '');
+    setBranchName(branches.length === 1 ? branches[0].name : '');
+    setWarehouseName('');
+    setListTitle(defaultListName || '');
+    setSheetDate(defaultDate || new Date().toISOString().split('T')[0]);
     setOrientation('portrait');
     setRowsPerPage(25);
     setPagesCount(1);
@@ -131,6 +163,108 @@ export const BlankInventorySheetModal: React.FC<BlankInventorySheetModalProps> =
           breakAfter: pageIndex < pagesCount - 1 ? 'page' : 'auto',
         }}
       >
+        {showSimpleHeader && (
+          <div
+            style={{
+              border: `1.5px solid ${lineColor}`,
+              borderBottom: 'none',
+              backgroundColor: '#FFFFFF',
+              WebkitPrintColorAdjust: 'exact',
+              printColorAdjust: 'exact',
+            }}
+          >
+            {/* Row 1: Company Name & Date */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                padding: '7px 10px',
+                backgroundColor: headerBg,
+                borderBottom: `1px solid ${lineColor}`,
+                WebkitPrintColorAdjust: 'exact',
+                printColorAdjust: 'exact',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', minWidth: 0 }}>
+                <span style={{ fontSize: '10px', fontWeight: 700, color: '#475569', whiteSpace: 'nowrap' }}>
+                  اسم الشركة:
+                </span>
+                <span style={{ fontSize: '13px', fontWeight: 900, color: '#0F172A' }}>
+                  {companyName.trim() || '........................................'}
+                </span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', flexShrink: 0 }}>
+                <span style={{ fontSize: '10px', fontWeight: 700, color: '#475569', whiteSpace: 'nowrap' }}>
+                  التاريخ:
+                </span>
+                <span
+                  className="tabular-nums font-mono"
+                  style={{ fontSize: '11px', fontWeight: 800, color: '#0F172A', direction: 'ltr' }}
+                >
+                  {sheetDate.trim() || '____ / ____ / 20__'}
+                </span>
+              </div>
+            </div>
+
+            {/* Row 2: List Name | Branch | Warehouse */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+              }}
+            >
+              <div
+                style={{
+                  padding: '6px 10px',
+                  borderLeft: `1px solid ${lineColor}`,
+                  display: 'flex',
+                  alignItems: 'baseline',
+                  gap: '5px',
+                }}
+              >
+                <span style={{ fontSize: '10px', fontWeight: 700, color: '#475569', whiteSpace: 'nowrap' }}>
+                  اسم القائمة:
+                </span>
+                <span style={{ fontSize: '11px', fontWeight: 800, color: '#0F172A' }}>
+                  {listTitle.trim() || '........................'}
+                </span>
+              </div>
+              <div
+                style={{
+                  padding: '6px 10px',
+                  borderLeft: `1px solid ${lineColor}`,
+                  display: 'flex',
+                  alignItems: 'baseline',
+                  gap: '5px',
+                }}
+              >
+                <span style={{ fontSize: '10px', fontWeight: 700, color: '#475569', whiteSpace: 'nowrap' }}>
+                  الفرع:
+                </span>
+                <span style={{ fontSize: '11px', fontWeight: 800, color: '#0F172A' }}>
+                  {branchName.trim() || '........................'}
+                </span>
+              </div>
+              <div
+                style={{
+                  padding: '6px 10px',
+                  display: 'flex',
+                  alignItems: 'baseline',
+                  gap: '5px',
+                }}
+              >
+                <span style={{ fontSize: '10px', fontWeight: 700, color: '#475569', whiteSpace: 'nowrap' }}>
+                  اسم المخزن:
+                </span>
+                <span style={{ fontSize: '11px', fontWeight: 800, color: '#0F172A' }}>
+                  {warehouseName.trim() || '........................'}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
         <table
           className="w-full border-collapse"
           style={{
@@ -255,10 +389,10 @@ export const BlankInventorySheetModal: React.FC<BlankInventorySheetModalProps> =
                   <FileSpreadsheet size={20} className="text-slate-700 shrink-0" />
                   <div className="min-w-0">
                     <h3 className="text-base font-black text-slate-900 truncate">
-                      صفحة جرد يدوي فارغة
+                      ورقة جرد يدوي فارغة
                     </h3>
                     <div className="flex items-center gap-2 text-xs text-slate-500 font-semibold tabular-nums">
-                      <span>بدون ترويسة</span>
+                      <span>{showSimpleHeader ? 'بترويسة بسيطة' : 'بدون ترويسة'}</span>
                       <span aria-hidden="true">·</span>
                       <span>{orientation === 'portrait' ? 'A4 عمودي' : 'A4 أفقي'}</span>
                       <span aria-hidden="true">·</span>
@@ -282,7 +416,7 @@ export const BlankInventorySheetModal: React.FC<BlankInventorySheetModalProps> =
                     className="px-5 py-2 text-xs font-black text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
                   >
                     <Printer size={15} />
-                    <span>طباعة الورقة الفارغة</span>
+                    <span>طباعة الورقة</span>
                   </button>
                   <button
                     type="button"
@@ -299,8 +433,112 @@ export const BlankInventorySheetModal: React.FC<BlankInventorySheetModalProps> =
               <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
                 {/* Right Controls Panel (RTL) */}
                 <aside className="w-full lg:w-80 border-b lg:border-b-0 lg:border-l border-slate-200 bg-slate-50/70 p-5 overflow-y-auto custom-scrollbar shrink-0 space-y-5">
+                  {/* Simple Header Section */}
+                  <div className="space-y-3">
+                    <label className="flex items-center justify-between cursor-pointer">
+                      <span className="text-xs font-black text-slate-800">
+                        ترويسة بسيطة أعلى الورقة
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={showSimpleHeader}
+                        onChange={(e) => setShowSimpleHeader(e.target.checked)}
+                        className="rounded border-slate-300 accent-slate-900"
+                      />
+                    </label>
+
+                    {showSimpleHeader && (
+                      <div className="space-y-2.5 pt-1">
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                            اسم الشركة
+                          </label>
+                          <input
+                            type="text"
+                            value={companyName}
+                            onChange={(e) => setCompanyName(e.target.value)}
+                            placeholder="اتركه فارغاً للكتابة يدوياً..."
+                            className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-900 outline-none focus:border-slate-900"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                              الفرع
+                            </label>
+                            <input
+                              type="text"
+                              list="blank-sheet-branches"
+                              value={branchName}
+                              onChange={(e) => setBranchName(e.target.value)}
+                              placeholder="اسم الفرع..."
+                              className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-900 outline-none focus:border-slate-900"
+                            />
+                            {branches.length > 0 && (
+                              <datalist id="blank-sheet-branches">
+                                {branches.map((b) => (
+                                  <option key={b.id} value={b.name} />
+                                ))}
+                              </datalist>
+                            )}
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                              اسم المخزن
+                            </label>
+                            <input
+                              type="text"
+                              value={warehouseName}
+                              onChange={(e) => setWarehouseName(e.target.value)}
+                              placeholder="اسم المخزن..."
+                              className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-900 outline-none focus:border-slate-900"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                            اسم القائمة
+                          </label>
+                          <input
+                            type="text"
+                            value={listTitle}
+                            onChange={(e) => setListTitle(e.target.value)}
+                            placeholder="مثال: جرد المخزون الشهري..."
+                            className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-900 outline-none focus:border-slate-900"
+                          />
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-[11px] font-bold text-slate-600">
+                              التاريخ
+                            </label>
+                            {sheetDate && (
+                              <button
+                                type="button"
+                                onClick={() => setSheetDate('')}
+                                className="text-[10px] font-bold text-slate-500 hover:text-slate-900"
+                              >
+                                جعل التاريخ فارغاً
+                              </button>
+                            )}
+                          </div>
+                          <input
+                            type="date"
+                            value={sheetDate}
+                            onChange={(e) => setSheetDate(e.target.value)}
+                            className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-900 tabular-nums outline-none focus:border-slate-900"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   {/* Orientation */}
-                  <div className="space-y-2">
+                  <div className="pt-4 border-t border-slate-200 space-y-2">
                     <label className="block text-xs font-black text-slate-800">
                       اتجاه الورقة (A4)
                     </label>
