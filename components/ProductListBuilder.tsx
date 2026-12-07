@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { Product, Unit, ListType, ListRow, SavedTagList, SelectedTag } from '../types';
 import { db } from '../services/supabase';
 import { ReportLayout } from './ReportLayout';
+import { BlankInventorySheetModal } from './BlankInventorySheetModal';
 import { useNotification } from './Notifications';
 import { parseExcelFile, generateInventoryTemplate } from '../services/excelService';
 import { 
@@ -52,6 +53,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
   const [showCartonQty, setShowCartonQty] = useState(false); // Kept for backward compatibility but visibleColumns.cartonQty is better
   const [showSavedLists, setShowSavedLists] = useState(false);
   const [showPrintSettings, setShowPrintSettings] = useState(false);
+  const [showBlankSheetModal, setShowBlankSheetModal] = useState(false);
   const [savedLists, setSavedLists] = useState<any[]>([]);
   const [savedListSearch, setSavedListSearch] = useState(''); 
   const [isLoadingLists, setIsLoadingLists] = useState(false);
@@ -91,6 +93,8 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
     name: string;
     unitId: string;
     price: string;
+    cartonPrice: string;
+    piecesPerCarton: string;
     costPrice: string;
     qty: string;
     cartonQty: string;
@@ -100,7 +104,9 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
     code: '',
     name: '',
     unitId: '',
-    price: '0',
+    price: '',
+    cartonPrice: '',
+    piecesPerCarton: '',
     costPrice: '',
     qty: '',
     cartonQty: '',
@@ -760,6 +766,8 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
       name: (prefillName || row?.name || '').trim(),
       unitId: row?.unitId || defaultUnitId,
       price: '',
+      cartonPrice: '',
+      piecesPerCarton: '',
       costPrice: '',
       qty: row?.qty !== undefined && row?.qty !== '' ? String(row.qty) : '',
       cartonQty: row?.cartonQty !== undefined && row?.cartonQty !== '' ? String(row.cartonQty) : '',
@@ -791,12 +799,17 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
 
     setIsSavingNewProduct(true);
     try {
+      const parsedPiecesPerCarton = quickAddProductModal.piecesPerCarton.trim()
+        ? Number(quickAddProductModal.piecesPerCarton)
+        : NaN;
       const newProd: Product = {
         id: crypto.randomUUID(),
         code: cleanCode,
         name: cleanName,
         unitId: quickAddProductModal.unitId || defaultUnitId,
         price: quickAddProductModal.price.trim() || '0',
+        cartonPrice: quickAddProductModal.cartonPrice.trim() || undefined,
+        piecesPerCarton: !isNaN(parsedPiecesPerCarton) && parsedPiecesPerCarton > 0 ? parsedPiecesPerCarton : undefined,
         costPrice: quickAddProductModal.costPrice.trim() || undefined,
         stock: quickAddProductModal.qty !== '' ? Number(quickAddProductModal.qty) || 0 : 0,
         expiryDate: quickAddProductModal.expiryDate || undefined,
@@ -881,10 +894,12 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
   };
 
   const PrintView = () => {
+    if (showBlankSheetModal) return null;
     const portalNode = document.getElementById('print-container');
     if (!portalNode) return null;
     return createPortal(
       <ReportLayout printOnly={true} showHeader={printWithHeader} showSignatures={printWithFooter} title={listType === 'inventory' ? "قائمة جرد المخزون" : "سند استلام بضاعة"} subtitle={listName || "مستند مستودعي"}>
+          {printWithHeader && (
           <div className="grid grid-cols-2 gap-4 mb-4 font-bold bg-gray-50 p-2 border border-sap-border font-mono" style={{ fontSize: `${printFontSize}px` }}>
               <div className="space-y-1">
                   <div className="flex justify-between"><span>التاريخ:</span> <span>{listDate}</span></div>
@@ -896,6 +911,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                   {(visibleColumns.cartonQty || showCartonQty) && <div className="flex justify-between"><span>إجمالي الكراتين:</span> <span className="text-sap-primary">{totalCartonQty}</span></div>}
               </div>
           </div>
+          )}
           <table className="w-full text-right border-collapse">
               <thead>
                   <tr className="bg-sap-shell text-white font-black uppercase" style={{ fontSize: `${printFontSize}px` }}>
@@ -1110,6 +1126,20 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                                         </button>
                                     </div>
                                 </div>
+
+                                <div className="border-t pt-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setShowPrintSettings(false);
+                                            setShowBlankSheetModal(true);
+                                        }}
+                                        className="w-full py-2 px-3 bg-slate-900 text-white rounded-xl text-xs font-black hover:bg-slate-800 transition-colors flex items-center justify-center gap-2 whitespace-nowrap"
+                                    >
+                                        <FileText size={14} />
+                                        <span>صفحة جرد يدوي فارغة (بدون ترويسة)</span>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     )}
@@ -1117,15 +1147,23 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                     <button
                         type="button"
                         onClick={() => openQuickAddModal()}
-                        className="px-3.5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-black hover:bg-emerald-700 transition-all shadow-sm flex items-center gap-1.5"
+                        className="px-3.5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-black hover:bg-emerald-700 transition-all shadow-sm flex items-center gap-1.5 whitespace-nowrap shrink-0"
                         title="إضافة منتج جديد وإدراجه تلقائياً في قاعدة البيانات"
                     >
                         <Plus size={16}/> <span className="hidden sm:inline">منتج جديد للقاعدة</span>
                     </button>
-                    <button onClick={() => window.print()} className="px-4 py-2 bg-gray-100 text-gray-800 border border-gray-200 rounded-xl text-sm font-black hover:bg-gray-200 transition-all shadow-sm flex items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => setShowBlankSheetModal(true)}
+                        className="px-3.5 py-2 bg-white text-gray-800 border border-gray-200 rounded-xl text-xs font-black hover:bg-gray-50 hover:border-gray-300 transition-all shadow-sm flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                        title="تصميم وطباعة صفحة فارغة للجرد اليدوي بدون ترويسة"
+                    >
+                        <FileText size={16} className="text-slate-600" /> <span className="hidden sm:inline">ورقة جرد فارغة</span>
+                    </button>
+                    <button onClick={() => window.print()} className="px-4 py-2 bg-gray-100 text-gray-800 border border-gray-200 rounded-xl text-sm font-black hover:bg-gray-200 transition-all shadow-sm flex items-center gap-2 whitespace-nowrap shrink-0">
                         <Printer size={18}/> <span className="hidden sm:inline">طباعة</span>
                     </button>
-                    <button onClick={handleSave} disabled={isSaving} className="px-6 py-2.5 bg-gradient-to-r from-sap-primary to-sap-primary-hover text-white rounded-xl text-sm font-black hover:shadow-lg hover:shadow-sap-primary/30 active:scale-95 transition-all shrink-0 border border-sap-primary-hover border-b-4 active:border-b-0 active:translate-y-1 flex items-center gap-2">
+                    <button onClick={handleSave} disabled={isSaving} className="px-6 py-2.5 bg-gradient-to-r from-sap-primary to-sap-primary-hover text-white rounded-xl text-sm font-black hover:shadow-lg hover:shadow-sap-primary/30 active:scale-95 transition-all shrink-0 border border-sap-primary-hover border-b-4 active:border-b-0 active:translate-y-1 flex items-center gap-2 whitespace-nowrap">
                         {isSaving ? <Loader2 size={18} className="animate-spin"/> : <Save size={18} strokeWidth={2.5}/>} <span>حفظ السند</span>
                     </button>
                 </div>
@@ -1639,50 +1677,99 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                           />
                       </div>
 
-                      <div className="grid grid-cols-2 gap-3">
-                          <div>
-                              <label className="block font-bold text-gray-700 mb-1">سعر البيع</label>
-                              <input
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                inputMode="decimal"
-                                value={quickAddProductModal.price}
-                                onFocus={e => e.target.select()}
-                                onChange={e => setQuickAddProductModal(prev => ({ ...prev, price: e.target.value }))}
-                                placeholder="0.00"
-                                className="w-full px-3 py-2 border border-gray-200 rounded-xl font-mono font-bold focus:border-emerald-600 outline-none"
-                              />
+                      <div className="bg-emerald-50/60 border border-emerald-200/80 rounded-xl p-3 space-y-3">
+                          <div className="flex items-center justify-between">
+                              <span className="text-[11px] font-black text-emerald-900">التسعير وتفاصيل العبوة (كرتون / حبة)</span>
+                              {Number(quickAddProductModal.cartonPrice) > 0 && Number(quickAddProductModal.piecesPerCarton) > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const calcPiece = (Number(quickAddProductModal.cartonPrice) / Number(quickAddProductModal.piecesPerCarton)).toFixed(2);
+                                      setQuickAddProductModal(prev => ({ ...prev, price: calcPiece }));
+                                    }}
+                                    className="text-[10px] font-black text-emerald-700 bg-white border border-emerald-200 px-2 py-0.5 rounded-md hover:bg-emerald-100 transition-colors"
+                                  >
+                                    حساب سعر الحبة ({(Number(quickAddProductModal.cartonPrice) / Number(quickAddProductModal.piecesPerCarton)).toFixed(2)})
+                                  </button>
+                              )}
+                              {(!quickAddProductModal.cartonPrice || Number(quickAddProductModal.cartonPrice) === 0) && Number(quickAddProductModal.price) > 0 && Number(quickAddProductModal.piecesPerCarton) > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const calcCarton = (Number(quickAddProductModal.price) * Number(quickAddProductModal.piecesPerCarton)).toFixed(2);
+                                      setQuickAddProductModal(prev => ({ ...prev, cartonPrice: calcCarton }));
+                                    }}
+                                    className="text-[10px] font-black text-blue-700 bg-white border border-blue-200 px-2 py-0.5 rounded-md hover:bg-blue-50 transition-colors"
+                                  >
+                                    حساب سعر الكرتون ({(Number(quickAddProductModal.price) * Number(quickAddProductModal.piecesPerCarton)).toFixed(2)})
+                                  </button>
+                              )}
                           </div>
-                          <div>
-                              <label className="block font-bold text-gray-700 mb-1">سعر التكلفة</label>
-                              <input
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                inputMode="decimal"
-                                value={quickAddProductModal.costPrice}
-                                onFocus={e => e.target.select()}
-                                onChange={e => setQuickAddProductModal(prev => ({ ...prev, costPrice: e.target.value }))}
-                                placeholder="اختياري"
-                                className="w-full px-3 py-2 border border-gray-200 rounded-xl font-mono font-bold focus:border-emerald-600 outline-none"
-                              />
+
+                          <div className="grid grid-cols-2 gap-3">
+                              <div>
+                                  <label className="block font-bold text-blue-800 mb-1">سعر الكرتون</label>
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    inputMode="decimal"
+                                    value={quickAddProductModal.cartonPrice}
+                                    onFocus={e => e.target.select()}
+                                    onChange={e => setQuickAddProductModal(prev => ({ ...prev, cartonPrice: e.target.value }))}
+                                    placeholder="0.00"
+                                    className="w-full px-3 py-2 border border-blue-200 bg-white rounded-xl font-mono font-black text-blue-900 focus:border-blue-600 outline-none"
+                                  />
+                              </div>
+                              <div>
+                                  <label className="block font-bold text-emerald-800 mb-1">سعر الحبة</label>
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    inputMode="decimal"
+                                    value={quickAddProductModal.price}
+                                    onFocus={e => e.target.select()}
+                                    onChange={e => setQuickAddProductModal(prev => ({ ...prev, price: e.target.value }))}
+                                    placeholder="0.00"
+                                    className="w-full px-3 py-2 border border-emerald-200 bg-white rounded-xl font-mono font-black text-emerald-900 focus:border-emerald-600 outline-none"
+                                  />
+                              </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-3">
+                              <div>
+                                  <label className="block font-bold text-gray-700 mb-1">عدد الحبات للكرتون</label>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    step="1"
+                                    inputMode="numeric"
+                                    value={quickAddProductModal.piecesPerCarton}
+                                    onFocus={e => e.target.select()}
+                                    onChange={e => setQuickAddProductModal(prev => ({ ...prev, piecesPerCarton: e.target.value }))}
+                                    placeholder="مثال: 12 أو 24"
+                                    className="w-full px-3 py-2 border border-gray-200 bg-white rounded-xl font-mono font-bold focus:border-emerald-600 outline-none"
+                                  />
+                              </div>
+                              <div>
+                                  <label className="block font-bold text-gray-700 mb-1">سعر التكلفة</label>
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    inputMode="decimal"
+                                    value={quickAddProductModal.costPrice}
+                                    onFocus={e => e.target.select()}
+                                    onChange={e => setQuickAddProductModal(prev => ({ ...prev, costPrice: e.target.value }))}
+                                    placeholder="اختياري"
+                                    className="w-full px-3 py-2 border border-gray-200 bg-white rounded-xl font-mono font-bold focus:border-emerald-600 outline-none"
+                                  />
+                              </div>
                           </div>
                       </div>
 
                       <div className="grid grid-cols-3 gap-3">
-                          <div>
-                              <label className="block font-bold text-gray-700 mb-1">كمية الجرد</label>
-                              <input
-                                type="number"
-                                inputMode="decimal"
-                                value={quickAddProductModal.qty}
-                                onFocus={e => e.target.select()}
-                                onChange={e => setQuickAddProductModal(prev => ({ ...prev, qty: e.target.value }))}
-                                placeholder="0"
-                                className="w-full px-3 py-2 border border-gray-200 rounded-xl font-mono font-bold focus:border-emerald-600 outline-none"
-                              />
-                          </div>
                           <div>
                               <label className="block font-bold text-gray-700 mb-1">كمية الكرتون</label>
                               <input
@@ -1696,6 +1783,18 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                               />
                           </div>
                           <div>
+                              <label className="block font-bold text-gray-700 mb-1">كمية الجرد (الحبات)</label>
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                value={quickAddProductModal.qty}
+                                onFocus={e => e.target.select()}
+                                onChange={e => setQuickAddProductModal(prev => ({ ...prev, qty: e.target.value }))}
+                                placeholder="0"
+                                className="w-full px-3 py-2 border border-gray-200 rounded-xl font-mono font-bold focus:border-emerald-600 outline-none"
+                              />
+                          </div>
+                          <div>
                               <label className="block font-bold text-gray-700 mb-1">تاريخ الصلاحية</label>
                               <input
                                 type="date"
@@ -1705,6 +1804,24 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                               />
                           </div>
                       </div>
+
+                      {Number(quickAddProductModal.cartonQty) > 0 && Number(quickAddProductModal.piecesPerCarton) > 0 && (
+                          <div className="flex items-center justify-between bg-blue-50 border border-blue-100 rounded-xl px-3 py-2 text-[11px]">
+                              <span className="font-bold text-blue-900">
+                                  إجمالي الحبات المحسوب: <span className="font-mono font-black">{Number(quickAddProductModal.cartonQty) * Number(quickAddProductModal.piecesPerCarton)}</span> حبة
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setQuickAddProductModal(prev => ({
+                                  ...prev,
+                                  qty: String(Number(prev.cartonQty) * Number(prev.piecesPerCarton))
+                                }))}
+                                className="font-black text-blue-700 bg-white border border-blue-200 px-2.5 py-1 rounded-lg hover:bg-blue-100 transition-colors"
+                              >
+                                اعتماد في كمية الجرد
+                              </button>
+                          </div>
+                      )}
                   </div>
 
                   <div className="px-5 py-3.5 bg-gray-50 border-t border-gray-100 flex items-center justify-end gap-2 shrink-0">
@@ -1758,6 +1875,13 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
               </div>
           </div>
       )}
+
+      <BlankInventorySheetModal
+          isOpen={showBlankSheetModal}
+          onClose={() => setShowBlankSheetModal(false)}
+          initialVisibleColumns={visibleColumns}
+          customColumns={customColumns}
+      />
     </div>
   );
 };

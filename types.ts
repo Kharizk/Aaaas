@@ -39,6 +39,8 @@ export interface Product {
   name: string;
   unitId: string;
   price?: string;
+  cartonPrice?: string; // Carton selling price
+  piecesPerCarton?: number; // Number of pieces inside one carton
   costPrice?: string; 
   color?: string;
   category?: string;

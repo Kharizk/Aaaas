@@ -251,6 +251,8 @@ export const OfferGenerator: React.FC<OfferGeneratorProps> = ({ products, units 
         name: product?.name || 'صنف جديد',
         originalPrice: product?.price || '0.00',
         offerPrice: product?.price || '0.00',
+        cartonPrice: product?.cartonPrice || '',
+        perPiecePrice: product?.price || '',
         offerQuantity: '1',
         // @ts-ignore
         unitName: unitName || 'حبة'
@@ -272,6 +274,8 @@ export const OfferGenerator: React.FC<OfferGeneratorProps> = ({ products, units 
       name: product?.name || 'صنف جديد',
       originalPrice: product?.price || '0.00',
       offerPrice: product?.price || '0.00',
+      cartonPrice: product?.cartonPrice || '',
+      perPiecePrice: product?.price || '',
       showCartonPrice: true,
       template: 'mega_sale_50',
       discountText: 'خصم 10%', // Updated default to be specific
@@ -404,6 +408,8 @@ export const OfferGenerator: React.FC<OfferGeneratorProps> = ({ products, units 
                 currencyType={currencyType}
                 currencyImage={currencyImage}
                 showUnitGlobal={showUnit}
+                isPrint={isPrint}
+                onUpdateTag={isPrint ? undefined : (updates) => updateTag(tag.id, updates)}
             />
         );
     }
@@ -1620,22 +1626,22 @@ export const OfferGenerator: React.FC<OfferGeneratorProps> = ({ products, units 
                         template: 'special_offer_poster',
                         topBannerText: !activeTag.topBannerText || activeTag.topBannerText === 'العروض معك تفرق' ? 'عرض خاص | SPECIAL OFFER' : activeTag.topBannerText,
                         discountText: !activeTag.discountText || activeTag.discountText === 'خصم 10%' ? 'لوقت محدود فقط! | FOR A LIMITED TIME ONLY!' : activeTag.discountText,
-                        brandName: activeTag.brandName || settings.orgName || 'بشاير | BASHAYER',
-                        brandSubtitle: activeTag.brandSubtitle || 'جودة تستحق الثقة | QUALITY YOU CAN TRUST',
+                        brandName: activeTag.brandName !== undefined ? activeTag.brandName : 'بشاير | BASHAYER',
+                        brandSubtitle: activeTag.brandSubtitle !== undefined ? activeTag.brandSubtitle : 'جودة تستحق الثقة | QUALITY YOU CAN TRUST',
                         specialPriceLabel: activeTag.specialPriceLabel || 'السعر الخاص | SPECIAL PRICE',
                         customColors: {
                             ...activeTag.customColors,
-                            background: activeTag.customColors?.background === '#ffffff' || !activeTag.customColors?.background ? '#F4F6F9' : activeTag.customColors.background
+                            background: activeTag.customColors?.background === '#ffffff' || !activeTag.customColors?.background ? '#FAF8F5' : activeTag.customColors.background
                         }
                     })} className={`col-span-2 p-3 border-2 rounded-lg flex items-center justify-between gap-3 transition-all ${activeTag.template === 'special_offer_poster' ? 'border-[#B91C1C] bg-red-50/70 text-[#7F1D1D] ring-2 ring-red-500/20' : 'border-gray-100 hover:border-red-200'}`}>
                         <div className="flex items-center gap-2.5">
-                            <div className="w-9 h-9 bg-gradient-to-br from-[#B91C1C] to-[#8E1218] rounded-lg flex flex-col items-center justify-center text-white font-black text-[8px] shadow-sm border-b-[4px] border-[#FACC15] shrink-0">
+                            <div className="w-9 h-9 bg-gradient-to-br from-[#B91C1C] to-[#6B0F1A] rounded-lg flex flex-col items-center justify-center text-white font-black text-[8px] shadow-sm border-b-[4px] border-[#D4AF37] shrink-0">
                                 <span>عرض</span>
                                 <span className="text-[6px] text-amber-200">POSTER</span>
                             </div>
                             <div className="text-right">
                                 <div className="text-[11px] font-black text-slate-900">بوستر عرض خاص (سوبرماركت)</div>
-                                <div className="text-[9px] text-slate-500 font-bold">تصميم احترافي بصندوق سعر متقطع وشارات الجودة</div>
+                                <div className="text-[9px] text-slate-500 font-bold">تصميم فاخر بإطار ذهبي مع اسم شركة المنتج</div>
                             </div>
                         </div>
                     </button>
@@ -1657,8 +1663,8 @@ export const OfferGenerator: React.FC<OfferGeneratorProps> = ({ products, units 
                                         perPieceLabel: activeTag.perPieceLabel || 'للحبة | PER PIECE',
                                         weightBadgeValue: activeTag.weightBadgeValue || '700',
                                         weightBadgeUnit: activeTag.weightBadgeUnit || 'جرام | GRAM',
-                                        brandName: activeTag.brandName || 'بشاير | BASHAYER',
-                                        brandSubtitle: activeTag.brandSubtitle || 'جودة تستحق الثقة | QUALITY YOU CAN TRUST',
+                                        brandName: activeTag.brandName !== undefined ? activeTag.brandName : 'بشاير | BASHAYER',
+                                        brandSubtitle: activeTag.brandSubtitle !== undefined ? activeTag.brandSubtitle : 'جودة تستحق الثقة | QUALITY YOU CAN TRUST',
                                         topBannerText: 'عرض خاص | SPECIAL OFFER',
                                         discountText: 'لوقت محدود فقط! | FOR A LIMITED TIME ONLY!',
                                         specialPriceLabel: 'السعر الخاص | SPECIAL PRICE',
@@ -1785,19 +1791,36 @@ export const OfferGenerator: React.FC<OfferGeneratorProps> = ({ products, units 
                                 <label className="text-[9px] font-black text-gray-500">الوصف الفرعي / الإنجليزي للمنتج</label>
                                 <input type="text" value={activeTag.productSubtitle ?? ''} onChange={e => updateTag(activeTag.id, { productSubtitle: e.target.value })} className="w-full p-2 border text-xs rounded bg-white font-bold" placeholder="WHOLE FROZEN CHICKEN" />
                             </div>
-                            <div className="grid grid-cols-2 gap-2">
-                                <div className="space-y-1">
-                                    <label className="text-[9px] font-black text-gray-500">اسم البراند / الشركة</label>
-                                    <input type="text" value={activeTag.brandName || ''} onChange={e => updateTag(activeTag.id, { brandName: e.target.value })} className="w-full p-2 border text-xs rounded bg-white font-bold" placeholder="بشاير | BASHAYER" />
+                            <div className="space-y-1">
+                                <div className="flex items-center justify-between">
+                                    <label className="text-[9px] font-black text-slate-700">اسم الشركة المنتجة للمنتج</label>
+                                    {activeTag.brandName !== '' && (
+                                        <button
+                                            type="button"
+                                            onClick={() => updateTag(activeTag.id, { brandName: '' })}
+                                            className="text-[9px] font-bold text-red-600 hover:underline"
+                                        >
+                                            إخفاء الاسم
+                                        </button>
+                                    )}
                                 </div>
+                                <input
+                                    type="text"
+                                    value={activeTag.brandName ?? ''}
+                                    onChange={e => updateTag(activeTag.id, { brandName: e.target.value })}
+                                    className="w-full p-2 border border-amber-300/80 text-xs rounded bg-white font-bold text-slate-800 focus:border-amber-500 outline-none"
+                                    placeholder="مثال: المراعي أو ساديا | SADIA"
+                                />
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
                                 <div className="space-y-1">
                                     <label className="text-[9px] font-black text-gray-500">عنوان صندوق السعر</label>
                                     <input type="text" value={activeTag.specialPriceLabel || ''} onChange={e => updateTag(activeTag.id, { specialPriceLabel: e.target.value })} className="w-full p-2 border text-xs rounded bg-white font-bold" placeholder="السعر الخاص | SPECIAL PRICE" />
                                 </div>
-                            </div>
-                            <div className="space-y-1">
-                                <label className="text-[9px] font-black text-gray-500">شعار الجودة (أسفل البراند)</label>
-                                <input type="text" value={activeTag.brandSubtitle || ''} onChange={e => updateTag(activeTag.id, { brandSubtitle: e.target.value })} className="w-full p-2 border text-xs rounded bg-white" placeholder="جودة تستحق الثقة | QUALITY YOU CAN TRUST" />
+                                <div className="space-y-1">
+                                    <label className="text-[9px] font-black text-gray-500">شعار الجودة (رأس الصفحة)</label>
+                                    <input type="text" value={activeTag.brandSubtitle ?? ''} onChange={e => updateTag(activeTag.id, { brandSubtitle: e.target.value })} className="w-full p-2 border text-xs rounded bg-white" placeholder="جودة تستحق الثقة | QUALITY YOU CAN TRUST" />
+                                </div>
                             </div>
                             <div className="grid grid-cols-2 gap-2">
                                 <div className="space-y-1">

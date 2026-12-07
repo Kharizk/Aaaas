@@ -37,6 +37,8 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products, setPro
   const [name, setName] = useState('');
   const [unitId, setUnitId] = useState('');
   const [price, setPrice] = useState('');
+  const [cartonPrice, setCartonPrice] = useState('');
+  const [piecesPerCarton, setPiecesPerCarton] = useState('');
   const [costPrice, setCostPrice] = useState(''); 
   const [color, setColor] = useState('#ffffff');
   const [lowStockThreshold, setLowStockThreshold] = useState<string>('');
@@ -79,7 +81,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products, setPro
     if (product) {
       setEditingProduct(product);
       setCode(product.code); setName(product.name); setUnitId(product.unitId);
-      setPrice(product.price || ''); setCostPrice(product.costPrice || ''); setColor(product.color || '#ffffff');
+      setPrice(product.price || ''); setCartonPrice(product.cartonPrice || ''); setPiecesPerCarton(product.piecesPerCarton ? String(product.piecesPerCarton) : ''); setCostPrice(product.costPrice || ''); setColor(product.color || '#ffffff');
       setLowStockThreshold(product.lowStockThreshold?.toString() || '');
       setIsFavorite(product.isFavorite || false);
       setSupplierId(product.supplierId || '');
@@ -88,7 +90,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products, setPro
       setOriginalPrice(product.originalPrice || '');
     } else {
       setEditingProduct(null);
-      setCode(''); setName(''); setUnitId(''); setPrice(''); setCostPrice(''); setColor('#ffffff');
+      setCode(''); setName(''); setUnitId(''); setPrice(''); setCartonPrice(''); setPiecesPerCarton(''); setCostPrice(''); setColor('#ffffff');
       setLowStockThreshold('');
       setIsFavorite(false);
       setSupplierId('');
@@ -168,6 +170,8 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products, setPro
       setName(`${product.name} (نسخة)`); 
       setUnitId(product.unitId);
       setPrice(product.price || ''); 
+      setCartonPrice(product.cartonPrice || '');
+      setPiecesPerCarton(product.piecesPerCarton ? String(product.piecesPerCarton) : '');
       setCostPrice(product.costPrice || ''); 
       setColor(product.color || '#ffffff');
       setLowStockThreshold(product.lowStockThreshold?.toString() || '');
@@ -184,10 +188,14 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products, setPro
     if (!code || !name || !unitId) { notify('البيانات الأساسية (الكود والاسم والوحدة) مطلوبة', 'warning'); return; }
     setIsSaving(true);
     try {
+        const parsedPieces = piecesPerCarton.trim() ? Number(piecesPerCarton) : NaN;
         const productData: Product = {
           id: editingProduct ? editingProduct.id : crypto.randomUUID(),
           code: code.trim(), name: name.trim(), unitId,
-          price: price.trim(), costPrice: costPrice.trim(), color,
+          price: price.trim(),
+          cartonPrice: cartonPrice.trim() || undefined,
+          piecesPerCarton: !isNaN(parsedPieces) && parsedPieces > 0 ? parsedPieces : undefined,
+          costPrice: costPrice.trim(), color,
           lowStockThreshold: lowStockThreshold ? Number(lowStockThreshold) : undefined,
           isFavorite,
           supplierId: supplierId || undefined,
@@ -354,7 +362,9 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products, setPro
                               <th className="p-3">الكود</th>
                               <th className="p-3 w-1/3">الاسم</th>
                               <th className="p-3">الوحدة</th>
-                              <th className="p-3">سعر البيع</th>
+                              <th className="p-3">سعر الحبة</th>
+                              <th className="p-3">سعر الكرتون</th>
+                              <th className="p-3">حبات/كرتون</th>
                               <th className="p-3">التكلفة</th>
                               <th className="p-3">هامش الربح</th>
                               <th className="p-3 w-20"></th>
@@ -376,6 +386,8 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products, setPro
                                       <span className="bg-slate-100 dark:bg-slate-700/50 px-2 py-0.5 rounded text-xs border border-slate-200 dark:border-slate-700/50">{units.find(u => u.id === p.unitId)?.name}</span>
                                   </td>
                                   <td className="p-3 font-bold text-sap-secondary">{p.price}</td>
+                                  <td className="p-3 font-bold text-blue-700">{p.cartonPrice || '-'}</td>
+                                  <td className="p-3 font-mono text-slate-600">{p.piecesPerCarton || '-'}</td>
                                   <td className="p-3 text-slate-400 dark:text-slate-500">{p.costPrice || '-'}</td>
                                   <td className="p-3">
                                       {p.price && p.costPrice && parseFloat(p.price) > 0 ? (
@@ -403,7 +415,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products, setPro
                           ))}
                           {filteredProducts.length === 0 && (
                               <tr>
-                                  <td colSpan={8} className="p-16 text-center">
+                                  <td colSpan={10} className="p-16 text-center">
                                       <div className="flex flex-col items-center justify-center text-slate-400">
                                           <div className="w-20 h-20 bg-slate-50 dark:bg-slate-800/50 rounded-full flex items-center justify-center mb-4 border border-slate-100 dark:border-slate-800">
                                               <Package size={32} className="text-slate-300 dark:text-slate-600" />
@@ -526,16 +538,30 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products, setPro
 
                               <div className="space-y-4">
                                   <div className="flex items-center">
-                                      <label className="w-24 text-sm font-bold text-gray-600">سعر البيع</label>
+                                      <label className="w-28 text-sm font-bold text-gray-600">سعر الحبة</label>
                                       <div className="flex-1 flex items-center border-b border-gray-300 focus-within:border-sap-primary">
-                                          <input type="number" value={price} onChange={e => setPrice(e.target.value)} className="w-full outline-none py-1 font-bold text-lg" placeholder="0.00" />
+                                          <input type="number" step="0.01" value={price} onChange={e => setPrice(e.target.value)} className="w-full outline-none py-1 font-bold text-lg" placeholder="0.00" />
                                           <span className="text-xs text-gray-400 font-bold ml-1">SAR</span>
                                       </div>
                                   </div>
                                   <div className="flex items-center">
-                                      <label className="w-24 text-sm font-bold text-gray-600">التكلفة</label>
+                                      <label className="w-28 text-sm font-bold text-blue-700">سعر الكرتون</label>
+                                      <div className="flex-1 flex items-center border-b border-blue-200 focus-within:border-blue-600">
+                                          <input type="number" step="0.01" value={cartonPrice} onChange={e => setCartonPrice(e.target.value)} className="w-full outline-none py-1 font-bold text-lg text-blue-800" placeholder="0.00" />
+                                          <span className="text-xs text-gray-400 font-bold ml-1">SAR</span>
+                                      </div>
+                                  </div>
+                                  <div className="flex items-center">
+                                      <label className="w-28 text-sm font-bold text-gray-600">عدد الحبات/كرتون</label>
                                       <div className="flex-1 flex items-center border-b border-gray-300 focus-within:border-sap-primary">
-                                          <input type="number" value={costPrice} onChange={e => setCostPrice(e.target.value)} className="w-full outline-none py-1 text-gray-500" placeholder="0.00" />
+                                          <input type="number" step="1" min="1" value={piecesPerCarton} onChange={e => setPiecesPerCarton(e.target.value)} className="w-full outline-none py-1 font-bold text-gray-700" placeholder="مثال: 12 أو 24" />
+                                          <span className="text-xs text-gray-400 font-bold ml-1">حبة</span>
+                                      </div>
+                                  </div>
+                                  <div className="flex items-center">
+                                      <label className="w-28 text-sm font-bold text-gray-600">التكلفة</label>
+                                      <div className="flex-1 flex items-center border-b border-gray-300 focus-within:border-sap-primary">
+                                          <input type="number" step="0.01" value={costPrice} onChange={e => setCostPrice(e.target.value)} className="w-full outline-none py-1 text-gray-500" placeholder="0.00" />
                                           <span className="text-xs text-gray-400 font-bold ml-1">SAR</span>
                                       </div>
                                   </div>

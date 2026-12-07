@@ -219,21 +219,28 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
 
     for (const tag of tagsToSync) {
       const cleanPrice = normalizeNumericPrice(tag.price || '');
-      if (!cleanPrice || isNaN(Number(cleanPrice)) || Number(cleanPrice) < 0) continue;
+      const cleanOriginal = normalizeNumericPrice(tag.originalPrice || '');
+      const cleanCarton = normalizeNumericPrice(tag.cartonPrice || '');
+      const hasValidPrice = Boolean(cleanPrice) && !isNaN(Number(cleanPrice)) && Number(cleanPrice) >= 0;
+      const hasValidOriginal = Boolean(cleanOriginal) && !isNaN(Number(cleanOriginal)) && Number(cleanOriginal) >= 0;
+      const hasValidCarton = Boolean(cleanCarton) && !isNaN(Number(cleanCarton)) && Number(cleanCarton) >= 0;
+
+      if (!hasValidPrice && !hasValidOriginal && !hasValidCarton) continue;
 
       const matchedProduct = findLinkedProduct(tag);
       if (!matchedProduct) continue;
 
       const currentProd = updatedProductsMap.get(matchedProduct.id) || matchedProduct;
-      const cleanOriginal = normalizeNumericPrice(tag.originalPrice || '');
-      const priceChanged = String(currentProd.price ?? '') !== cleanPrice;
-      const originalChanged = cleanOriginal !== '' && !isNaN(Number(cleanOriginal)) && String(currentProd.originalPrice ?? '') !== cleanOriginal;
+      const priceChanged = hasValidPrice && String(currentProd.price ?? '') !== cleanPrice;
+      const originalChanged = hasValidOriginal && String(currentProd.originalPrice ?? '') !== cleanOriginal;
+      const cartonChanged = hasValidCarton && String(currentProd.cartonPrice ?? '') !== cleanCarton;
 
-      if (priceChanged || originalChanged) {
+      if (priceChanged || originalChanged || cartonChanged) {
         updatedProductsMap.set(matchedProduct.id, {
           ...currentProd,
-          price: cleanPrice,
-          ...(cleanOriginal && !isNaN(Number(cleanOriginal)) ? { originalPrice: cleanOriginal } : {}),
+          ...(hasValidPrice ? { price: cleanPrice } : {}),
+          ...(hasValidOriginal ? { originalPrice: cleanOriginal } : {}),
+          ...(hasValidCarton ? { cartonPrice: cleanCarton } : {}),
         });
       }
     }
@@ -349,6 +356,7 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
     }
 
     const price = product?.price || '0.00';
+    const cartonPrice = product?.cartonPrice || '';
 
     if (activeTagIds.length === 1) {
         // Replace existing tag
@@ -356,6 +364,7 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
             productId: product?.id || '',
             name: product?.name || 'صنف جديد',
             price: price,
+            cartonPrice: cartonPrice,
             originalPrice: '',
             unitName: unitName
         });
@@ -370,6 +379,7 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
       productId: product?.id || '',
       name: product?.name || 'صنف جديد',
       price: price,
+      cartonPrice: cartonPrice,
       originalPrice: '',
       unitName: unitName
     };
@@ -1390,7 +1400,16 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                                         </label>
                                     </div>
                                     <div className="relative">
-                                        <input type="text" value={activeTag.cartonPrice || ''} onChange={e => updateTag(activeTag.id, { cartonPrice: e.target.value })} className="w-full p-2 border border-blue-200 rounded-lg font-mono font-bold text-blue-800 text-center bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all" placeholder="أدخل سعر الكرتون هنا..." />
+                                        <input
+                                          type="text"
+                                          inputMode="decimal"
+                                          value={activeTag.cartonPrice || ''}
+                                          onFocus={e => e.target.select()}
+                                          onChange={e => updateTag(activeTag.id, { cartonPrice: e.target.value })}
+                                          onBlur={() => handleTagPriceBlur(activeTag)}
+                                          className="w-full p-2 border border-blue-200 rounded-lg font-mono font-bold text-blue-800 text-center bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
+                                          placeholder="أدخل سعر الكرتون هنا..."
+                                        />
                                     </div>
                                 </div>
                                 <div>
@@ -1993,7 +2012,8 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                             <tr>
                                 <th className="p-4 w-24">الكود</th>
                                 <th className="p-4">اسم المنتج</th>
-                                <th className="p-4 w-24">السعر</th>
+                                <th className="p-4 w-24">سعر الحبة</th>
+                                <th className="p-4 w-24">سعر الكرتون</th>
                                 <th className="p-4 w-24">الوحدة</th>
                             </tr>
                         </thead>
@@ -2003,6 +2023,7 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                                     <td className={`p-4 font-mono font-bold ${pickerSelectedIndex === index + 1 ? 'text-white' : 'text-sap-primary'}`}>{p.code}</td>
                                     <td className="p-4 font-bold text-sm">{p.name}</td>
                                     <td className={`p-4 font-mono font-black ${pickerSelectedIndex === index + 1 ? 'text-white' : 'text-emerald-700'}`}>{p.price || '0'}</td>
+                                    <td className={`p-4 font-mono font-bold ${pickerSelectedIndex === index + 1 ? 'text-white/90' : 'text-blue-700'}`}>{p.cartonPrice || '-'}</td>
                                     <td className={`p-4 ${pickerSelectedIndex === index + 1 ? 'text-white/80' : 'text-gray-400'}`}>{(units.find(u => u.id === p.unitId))?.name}</td>
                                 </tr>
                             ))}

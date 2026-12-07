@@ -35,6 +35,8 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({ products, setP
     const [newProdCode, setNewProdCode] = useState('');
     const [newProdName, setNewProdName] = useState('');
     const [newProdPrice, setNewProdPrice] = useState('');
+    const [newProdCartonPrice, setNewProdCartonPrice] = useState('');
+    const [newProdPiecesPerCarton, setNewProdPiecesPerCarton] = useState('');
     const [newProdUnitId, setNewProdUnitId] = useState(defaultCartonUnitId);
     const [newProdStock, setNewProdStock] = useState('');
     const [isSavingNew, setIsSavingNew] = useState(false);
@@ -61,6 +63,8 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({ products, setP
         setNewProdCode(prefillCode.trim());
         setNewProdName(prefillName.trim());
         setNewProdPrice('');
+        setNewProdCartonPrice('');
+        setNewProdPiecesPerCarton('');
         setNewProdUnitId(defaultCartonUnitId);
         setNewProdStock('');
         setShowNewProductForm(true);
@@ -193,12 +197,15 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({ products, setP
         setIsSavingNew(true);
         try {
             const stockVal = parseFloat(newProdStock) || 0;
+            const parsedPieces = newProdPiecesPerCarton.trim() ? Number(newProdPiecesPerCarton) : NaN;
             const newProduct: Product = {
                 id: crypto.randomUUID(),
                 code: cleanCode,
                 name: cleanName,
                 unitId: newProdUnitId || defaultCartonUnitId,
                 price: newProdPrice.trim() || '0',
+                cartonPrice: newProdCartonPrice.trim() || undefined,
+                piecesPerCarton: !isNaN(parsedPieces) && parsedPieces > 0 ? parsedPieces : undefined,
                 stock: stockVal,
                 color: '#ffffff',
             };
@@ -307,6 +314,65 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({ products, setP
                                 />
                             </div>
 
+                            <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3 space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-xs font-black text-emerald-900">التسعير والعبوة</span>
+                                    {Number(newProdCartonPrice) > 0 && Number(newProdPiecesPerCarton) > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setNewProdPrice((Number(newProdCartonPrice) / Number(newProdPiecesPerCarton)).toFixed(2))}
+                                            className="text-[10px] font-black text-emerald-700 bg-white border border-emerald-200 px-2 py-0.5 rounded-md"
+                                        >
+                                            حساب الحبة ({(Number(newProdCartonPrice) / Number(newProdPiecesPerCarton)).toFixed(2)})
+                                        </button>
+                                    )}
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-xs font-bold text-blue-800 mb-1">سعر الكرتون</label>
+                                        <input
+                                            type="number"
+                                            step="0.01"
+                                            min="0"
+                                            inputMode="decimal"
+                                            value={newProdCartonPrice}
+                                            onFocus={(e) => e.target.select()}
+                                            onChange={(e) => setNewProdCartonPrice(e.target.value)}
+                                            placeholder="0.00"
+                                            className="w-full px-3.5 py-2.5 border border-blue-200 bg-white rounded-xl font-mono font-bold text-center text-blue-900 focus:border-blue-600 outline-none"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-bold text-emerald-800 mb-1">سعر الحبة</label>
+                                        <input
+                                            type="number"
+                                            step="0.01"
+                                            min="0"
+                                            inputMode="decimal"
+                                            value={newProdPrice}
+                                            onFocus={(e) => e.target.select()}
+                                            onChange={(e) => setNewProdPrice(e.target.value)}
+                                            placeholder="0.00"
+                                            className="w-full px-3.5 py-2.5 border border-emerald-200 bg-white rounded-xl font-mono font-bold text-center text-emerald-900 focus:border-emerald-600 outline-none"
+                                        />
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-700 mb-1">عدد الحبات للكرتون</label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        step="1"
+                                        inputMode="numeric"
+                                        value={newProdPiecesPerCarton}
+                                        onFocus={(e) => e.target.select()}
+                                        onChange={(e) => setNewProdPiecesPerCarton(e.target.value)}
+                                        placeholder="مثال: 12 أو 24"
+                                        className="w-full px-3.5 py-2.5 border border-gray-200 bg-white rounded-xl font-mono font-bold text-center focus:border-sap-primary outline-none"
+                                    />
+                                </div>
+                            </div>
+
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
                                     <label className="block text-xs font-bold text-gray-700 mb-1">الكمية الفعلية (الجرد)</label>
@@ -320,34 +386,19 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({ products, setP
                                         className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl font-mono font-black text-center focus:border-sap-primary outline-none"
                                     />
                                 </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-gray-700 mb-1">سعر البيع</label>
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
-                                        inputMode="decimal"
-                                        value={newProdPrice}
-                                        onFocus={(e) => e.target.select()}
-                                        onChange={(e) => setNewProdPrice(e.target.value)}
-                                        placeholder="0.00"
-                                        className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl font-mono font-bold text-center focus:border-sap-primary outline-none"
-                                    />
-                                </div>
+                                {units.length > 0 && (
+                                    <div>
+                                        <label className="block text-xs font-bold text-gray-700 mb-1">الوحدة</label>
+                                        <select
+                                            value={newProdUnitId}
+                                            onChange={(e) => setNewProdUnitId(e.target.value)}
+                                            className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl font-bold bg-white focus:border-sap-primary outline-none"
+                                        >
+                                            {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                                        </select>
+                                    </div>
+                                )}
                             </div>
-
-                            {units.length > 0 && (
-                                <div>
-                                    <label className="block text-xs font-bold text-gray-700 mb-1">الوحدة</label>
-                                    <select
-                                        value={newProdUnitId}
-                                        onChange={(e) => setNewProdUnitId(e.target.value)}
-                                        className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl font-bold bg-white focus:border-sap-primary outline-none"
-                                    >
-                                        {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
-                                    </select>
-                                </div>
-                            )}
                         </div>
 
                         <div className="mt-6 flex gap-3">
@@ -381,15 +432,27 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({ products, setP
                                 </div>
                             </div>
                             
-                            <div className="grid grid-cols-2 gap-4 mb-6">
+                            <div className="grid grid-cols-2 gap-3 mb-6">
                                 <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
-                                    <p className="text-xs text-gray-500 font-bold mb-1">السعر</p>
-                                    <p className="font-black text-lg">{selectedProduct.price} SAR</p>
+                                    <p className="text-xs text-gray-500 font-bold mb-1">سعر الحبة</p>
+                                    <p className="font-black text-lg">{selectedProduct.price || '0'} SAR</p>
                                 </div>
                                 <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
                                     <p className="text-xs text-gray-500 font-bold mb-1">المخزون الحالي</p>
                                     <p className="font-black text-lg text-blue-600">{selectedProduct.stock || 0}</p>
                                 </div>
+                                {(selectedProduct.cartonPrice || selectedProduct.piecesPerCarton) && (
+                                    <>
+                                        <div className="bg-blue-50/60 p-3 rounded-xl border border-blue-100">
+                                            <p className="text-xs text-blue-700 font-bold mb-1">سعر الكرتون</p>
+                                            <p className="font-black text-base text-blue-900">{selectedProduct.cartonPrice ? `${selectedProduct.cartonPrice} SAR` : '-'}</p>
+                                        </div>
+                                        <div className="bg-emerald-50/60 p-3 rounded-xl border border-emerald-100">
+                                            <p className="text-xs text-emerald-700 font-bold mb-1">عدد الحبات للكرتون</p>
+                                            <p className="font-black text-base text-emerald-900">{selectedProduct.piecesPerCarton || '-'}</p>
+                                        </div>
+                                    </>
+                                )}
                             </div>
 
                             <div className="space-y-2">
