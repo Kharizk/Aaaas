@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, Component, ErrorInfo, useMemo,
 import { ProductManager } from './components/ProductManager';
 import { UnitManager } from './components/UnitManager';
 import { ProductListBuilder } from './components/ProductListBuilder';
+import { InventoryAuditReview } from './components/InventoryAuditReview';
 import { Dashboard } from './components/Dashboard';
 import { BranchManager } from './components/BranchManager';
 import { SalesRecorder } from './components/SalesRecorder';
@@ -54,7 +55,7 @@ import {
   FolderOpen, HardDrive, Folder, FolderPlus, RefreshCw, Image as ImageIcon,
   Layers, Minimize2, X, Languages, Database, ExternalLink,
   Power, ChevronLeft, ChevronRight, SlidersHorizontal, Maximize2,
-  LayoutGrid, ArrowUpDown, Plus, Check, ChevronUp, ChevronDown, Snowflake
+  LayoutGrid, ArrowUpDown, Plus, Check, ChevronUp, ChevronDown, Snowflake, FileCheck2
 } from 'lucide-react';
 import { THEMES, AppTheme } from './utils/themes';
 import { KeyboardShortcuts } from './components/KeyboardShortcuts';
@@ -171,6 +172,7 @@ const DENSE_MAXIMIZED_APPS = new Set([
   'pos',
   'products',
   'list',
+  'inventory_audit',
   'offers',
   'price_tags',
   'price_groups',
@@ -372,6 +374,7 @@ const AppContent: React.FC = () => {
         apps: [
           { id: 'products', label: t('nav.products'), icon: Package, color: COLORS.DARK_GRAY, permissions: ['view_products', 'manage_products'] },
           { id: 'list', label: t('nav.inventory'), icon: FileText, color: COLORS.BURGUNDY, permission: 'manage_products' },
+          { id: 'inventory_audit', label: t('nav.inventory_audit'), icon: FileCheck2, color: COLORS.EMERALD, permission: 'manage_products' },
           { id: 'mobile_inventory', label: t('nav.mobile_inventory'), icon: Package, color: COLORS.GOLD, permission: 'manage_products' },
           { id: 'market_prices', label: 'مكتشف الأسعار', icon: Search, color: COLORS.SLATE, permissions: ['view_products', 'manage_products'] },
           { id: 'units', label: t('nav.units'), icon: Ruler, color: COLORS.SLATE, permission: 'manage_products' },
@@ -1310,10 +1313,14 @@ const AppContent: React.FC = () => {
             units={units}
             branches={currentUser.role === 'admin' ? branches : branches.filter(b => b.id === currentUser.branchId)}
             onNewProductsAdded={fetchData}
+            onOpenAuditReview={() => handleOpenApp('inventory_audit')}
+            suppressPrint={activeWindowId !== null && activeWindowId !== 'list'}
             initialListParams={targetListParams}
             clearInitialParams={() => setTargetListParams(null)}
           />
         );
+      case 'inventory_audit':
+        return <InventoryAuditReview products={products} />;
       case 'sales_entry':
         return (
           <SalesRecorder
@@ -1643,7 +1650,7 @@ const AppContent: React.FC = () => {
           onMove={(x, y) => handleMoveWindow(win.id, x, y)}
           onResize={(bounds) => handleResizeWindow(win.id, bounds)}
         >
-          <div className={win.id === 'file_manager' || win.id === 'price_groups' || win.id === 'chicken_prices' || win.id === 'catalog' || win.id === 'reports_center' ? 'h-full print:h-auto' : 'p-4 md:p-6 min-h-full print:p-0'}>
+          <div className={win.id === 'file_manager' || win.id === 'price_groups' || win.id === 'chicken_prices' || win.id === 'catalog' || win.id === 'reports_center' || win.id === 'inventory_audit' ? 'h-full print:h-auto' : 'p-4 md:p-6 min-h-full print:p-0'}>
             {renderWindowAppContent(win.id)}
           </div>
         </DesktopWindow>

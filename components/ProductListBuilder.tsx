@@ -19,11 +19,13 @@ interface ProductListBuilderProps {
   units: Unit[];
   branches?: Branch[];
   onNewProductsAdded?: () => void;
+  onOpenAuditReview?: () => void;
+  suppressPrint?: boolean;
   initialListParams?: { listId: string, rowId?: string } | null;
   clearInitialParams?: () => void;
 }
 
-export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products, setProducts, units, branches = [], onNewProductsAdded, initialListParams, clearInitialParams }) => {
+export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products, setProducts, units, branches = [], onNewProductsAdded, onOpenAuditReview, suppressPrint = false, initialListParams, clearInitialParams }) => {
   const { notify } = useNotification();
   const generateId = () => crypto.randomUUID();
   const defaultUnitId = useMemo(() => {
@@ -895,7 +897,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
   };
 
   const PrintView = () => {
-    if (showBlankSheetModal) return null;
+    if (showBlankSheetModal || suppressPrint) return null;
     const portalNode = document.getElementById('print-container');
     if (!portalNode) return null;
     return createPortal(
@@ -1153,6 +1155,16 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                     >
                         <Plus size={16}/> <span className="hidden sm:inline">منتج جديد للقاعدة</span>
                     </button>
+                    {onOpenAuditReview && (
+                        <button
+                            type="button"
+                            onClick={onOpenAuditReview}
+                            className="px-3.5 py-2 bg-white text-emerald-700 border border-emerald-200 rounded-xl text-xs font-black hover:bg-emerald-50 transition-all shadow-sm flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                            title="رفع ملف إكسل لمراجعة الجرد وفصل الزيادة عن النقصان"
+                        >
+                            <FileCheck2 size={16} /> <span className="hidden sm:inline">مراجعة جرد Excel</span>
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={() => setShowBlankSheetModal(true)}
