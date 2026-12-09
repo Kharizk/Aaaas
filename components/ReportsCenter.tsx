@@ -16,6 +16,7 @@ import {
 } from '../types';
 import { db } from '../services/supabase';
 import { useNotification } from './Notifications';
+import { ReportPrintToolbar } from './ReportPrintContext';
 import { SalesReports } from './SalesReports';
 import { SalesMatrixReport } from './SalesMatrixReport';
 import { IncomeStatementReport, VatTaxReport } from './reports/FinancialVatPnlReports';
@@ -308,7 +309,10 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({
 
       {/* Main Scrollable Report Canvas */}
       <main className="flex-1 overflow-y-auto p-4 md:p-6 print:p-0 print:overflow-visible">
-        <div className="max-w-[1400px] mx-auto print:max-w-none">
+        <div className="max-w-[1400px] mx-auto space-y-4 print:max-w-none print:space-y-0">
+          <ReportPrintToolbar
+            reportTitle={flatItems.find((i) => i.id === activeReport)?.label}
+          />
           {activeReport === 'sales' && (
             <SalesReports branches={branches} sales={sales} />
           )}

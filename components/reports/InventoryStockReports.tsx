@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import Decimal from 'decimal.js';
 import { DailySales, Product, PurchaseOrder, SavedList, Supplier, Unit } from '../../types';
 import { ReportLayout } from '../ReportLayout';
+import { useReportPrintSettings } from '../ReportPrintContext';
 import { db } from '../../services/supabase';
 import { useNotification, useConfirm } from '../Notifications';
 import {
@@ -97,7 +98,9 @@ export const InventoryValuationReport: React.FC<{
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [stockFilter, setStockFilter] = useState<'all' | 'in_stock' | 'zero_or_neg'>('all');
-  const [showHeader, setShowHeader] = useState(true);
+  const { settings: printPrefs, updateSettings: updatePrintPrefs } = useReportPrintSettings();
+  const showHeader = printPrefs.showHeader;
+  const setShowHeader = (val: boolean) => updatePrintPrefs({ showHeader: val });
 
   const unitMap = useMemo(() => {
     const m = new Map<string, string>();
@@ -416,7 +419,9 @@ export const InventoryListsReport: React.FC<{
   const [selectedListId, setSelectedListId] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'inventory' | 'receipt'>('all');
   const [itemSearch, setItemSearch] = useState('');
-  const [showHeader, setShowHeader] = useState(true);
+  const { settings: printPrefs, updateSettings: updatePrintPrefs } = useReportPrintSettings();
+  const showHeader = printPrefs.showHeader;
+  const setShowHeader = (val: boolean) => updatePrintPrefs({ showHeader: val });
 
   const unitMap = useMemo(() => {
     const m = new Map<string, string>();
@@ -664,7 +669,9 @@ export const LowStockReport: React.FC<{
   loading: boolean;
 }> = ({ products, lists, sales, purchaseOrders, suppliers, loading }) => {
   const { notify } = useNotification();
-  const [showHeader, setShowHeader] = useState(true);
+  const { settings: printPrefs, updateSettings: updatePrintPrefs } = useReportPrintSettings();
+  const showHeader = printPrefs.showHeader;
+  const setShowHeader = (val: boolean) => updatePrintPrefs({ showHeader: val });
   const stockMap = useComputedStockMap(products, lists, sales, purchaseOrders);
   const supplierMap = useMemo(() => {
     const m = new Map<string, Supplier>();
@@ -875,8 +882,11 @@ export const ExpiryAlertsReport: React.FC<{
   const [targetYear, setTargetYear] = useState<string>('all');
   const [hideZeroStock, setHideZeroStock] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [showHeader, setShowHeader] = useState(true);
-  const [showFooter, setShowFooter] = useState(true);
+  const { settings: printPrefs, updateSettings: updatePrintPrefs } = useReportPrintSettings();
+  const showHeader = printPrefs.showHeader;
+  const setShowHeader = (val: boolean) => updatePrintPrefs({ showHeader: val });
+  const showFooter = printPrefs.showSignatures;
+  const setShowFooter = (val: boolean) => updatePrintPrefs({ showSignatures: val });
   const [visibleColumns, setVisibleColumns] = useState({
     code: true,
     productName: true,

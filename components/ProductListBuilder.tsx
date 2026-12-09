@@ -901,7 +901,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
     const portalNode = document.getElementById('print-container');
     if (!portalNode) return null;
     return createPortal(
-      <ReportLayout printOnly={true} showHeader={printWithHeader} showSignatures={printWithFooter} title={listType === 'inventory' ? "قائمة جرد المخزون" : "سند استلام بضاعة"} subtitle={listName || "مستند مستودعي"}>
+      <ReportLayout printOnly={true} useGlobalPrintSettings={false} showHeader={printWithHeader} showSignatures={printWithFooter} title={listType === 'inventory' ? "قائمة جرد المخزون" : "سند استلام بضاعة"} subtitle={listName || "مستند مستودعي"}>
           {printWithHeader && (
           <div className="grid grid-cols-2 gap-4 mb-4 font-bold bg-gray-50 p-2 border border-sap-border font-mono" style={{ fontSize: `${printFontSize}px` }}>
               <div className="space-y-1">

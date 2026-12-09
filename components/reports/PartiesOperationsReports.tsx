@@ -13,6 +13,7 @@ import {
   Unit,
 } from '../../types';
 import { ReportLayout } from '../ReportLayout';
+import { useReportPrintSettings } from '../ReportPrintContext';
 import { useNotification } from '../Notifications';
 import {
   toDec,
@@ -51,7 +52,9 @@ export const PartiesBalancesReport: React.FC<{
   const [partyType, setPartyType] = useState<'all' | 'customers' | 'suppliers'>('all');
   const [search, setSearch] = useState('');
   const [hideZeroBalances, setHideZeroBalances] = useState(false);
-  const [showHeader, setShowHeader] = useState(true);
+  const { settings: printPrefs, updateSettings: updatePrintPrefs } = useReportPrintSettings();
+  const showHeader = printPrefs.showHeader;
+  const setShowHeader = (val: boolean) => updatePrintPrefs({ showHeader: val });
 
   const supplierPoTotals = useMemo(() => {
     const m = new Map<string, { count: number; total: Decimal }>();
@@ -430,7 +433,9 @@ export const SettlementsReport: React.FC<{
   const [dateTo, setDateTo] = useState(() => new Date().toISOString().split('T')[0]);
   const [selectedBranch, setSelectedBranch] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'closed' | 'open'>('all');
-  const [showHeader, setShowHeader] = useState(true);
+  const { settings: printPrefs, updateSettings: updatePrintPrefs } = useReportPrintSettings();
+  const showHeader = printPrefs.showHeader;
+  const setShowHeader = (val: boolean) => updatePrintPrefs({ showHeader: val });
 
   const getBranchName = (id: string) => branches.find((b) => b.id === id)?.name || 'الفرع الرئيسي';
   const getCashierName = (id: string) => cashiers.find((c) => c.id === id)?.name || 'كاشير';
@@ -734,7 +739,9 @@ export const ProductsAnalyticsReport: React.FC<{
   const [selectedBranch, setSelectedBranch] = useState<string>('all');
   const [groupBy, setGroupBy] = useState<'product' | 'category'>('product');
   const [search, setSearch] = useState('');
-  const [showHeader, setShowHeader] = useState(true);
+  const { settings: printPrefs, updateSettings: updatePrintPrefs } = useReportPrintSettings();
+  const showHeader = printPrefs.showHeader;
+  const setShowHeader = (val: boolean) => updatePrintPrefs({ showHeader: val });
 
   const productMap = useMemo(() => {
     const m = new Map<string, Product>();

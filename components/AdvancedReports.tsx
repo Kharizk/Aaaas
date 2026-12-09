@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import Decimal from 'decimal.js';
 import { DailySales, Product, Unit, Branch } from '../types';
 import { ReportLayout } from './ReportLayout';
+import { ReportPrintToolbar } from './ReportPrintContext';
 import { useSystemSettings } from './SystemSettingsContext';
 import { useNotification } from './Notifications';
 import {
@@ -340,7 +341,8 @@ export const AdvancedReports: React.FC<AdvancedReportsProps> = ({
       branchName={branchName}
       dateRange={`${bounds.curFrom} إلى ${bounds.curTo}`}
     >
-      <div className="p-4 md:p-6 space-y-6 pb-12 print:p-0 print:pb-0">
+      <div className="p-4 md:p-6 space-y-4 pb-12 print:p-0 print:pb-0 print:space-y-0">
+        <ReportPrintToolbar reportTitle="التقرير التنفيذي وأداء الفروع المقارن" />
         {/* Header & Filter Controls */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 print:hidden">
           <div>

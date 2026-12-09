@@ -35,6 +35,7 @@ import { ActivityLogViewer } from './components/ActivityLog';
 import { InstallApp } from './components/InstallApp';
 import { NotificationProvider, useNotification } from './components/Notifications';
 import { SystemSettingsProvider, useSystemSettings } from './components/SystemSettingsContext';
+import { ReportPrintProvider } from './components/ReportPrintContext';
 import { DesktopWindow, WindowBounds, WindowSnapPreset, computeSnapBounds } from './components/DesktopWindow';
 import { FileManager, DesktopAppDef, VfsNode, loadVfsNodes } from './components/FileManager';
 import {
@@ -3082,7 +3083,9 @@ const App: React.FC = () => {
       <SystemSettingsProvider>
         <NotificationProvider>
           <LanguageProvider>
-            <AppContent />
+            <ReportPrintProvider>
+              <AppContent />
+            </ReportPrintProvider>
           </LanguageProvider>
         </NotificationProvider>
       </SystemSettingsProvider>

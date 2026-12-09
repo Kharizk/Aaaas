@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import Decimal from 'decimal.js';
 import { DailySales, Branch } from '../types';
 import { ReportLayout } from './ReportLayout';
+import { useReportPrintSettings } from './ReportPrintContext';
 import { useSystemSettings } from './SystemSettingsContext';
 import { useNotification } from './Notifications';
 import {
@@ -61,7 +62,9 @@ export const SalesReports: React.FC<SalesReportsProps> = ({ branches, sales }) =
   const [selectedBranch, setSelectedBranch] = useState<string>('all');
   const [paymentFilter, setPaymentFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
-  const [showHeader, setShowHeader] = useState(true);
+  const { settings: printPrefs, updateSettings: updatePrintPrefs } = useReportPrintSettings();
+  const showHeader = printPrefs.showHeader;
+  const setShowHeader = (val: boolean) => updatePrintPrefs({ showHeader: val });
 
   const getBranchName = (id?: string) => branches.find((b) => b.id === id)?.name || 'الفرع الرئيسي';
 

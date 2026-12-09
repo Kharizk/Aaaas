@@ -204,12 +204,13 @@
         }
 
         @media print {
-            html, body, #root, main { 
+            html, body, #root, #root > div, main { 
                 overflow: visible !important; 
                 height: auto !important; 
                 max-height: none !important; 
                 display: block !important;
                 position: static !important;
+                background: white !important;
             }
             body * { visibility: hidden; }
             #print-container, #print-container * { visibility: visible !important; }
@@ -237,6 +238,37 @@
                 padding: 0 !important;
                 background: white !important;
                 z-index: 9999;
+            }
+
+            .report-container .overflow-x-auto,
+            .report-container .overflow-y-auto,
+            .report-container .overflow-auto,
+            .report-container .overflow-hidden {
+                overflow: visible !important;
+                max-height: none !important;
+                height: auto !important;
+            }
+
+            .report-container thead,
+            #print-container thead {
+                display: table-header-group !important;
+            }
+
+            .report-container tfoot,
+            #print-container tfoot {
+                display: table-footer-group !important;
+            }
+
+            .report-container tr,
+            #print-container tr {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+
+            .report-container .recharts-responsive-container,
+            .report-container .break-inside-avoid {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
             }
         }
 

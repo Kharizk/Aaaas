@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { Product } from '../types';
 import { ReportLayout } from './ReportLayout';
+import { ReportPrintToolbar } from './ReportPrintContext';
 import { useNotification } from './Notifications';
 
 interface InventoryAuditReviewProps {
@@ -1120,6 +1121,11 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
           </div>
         ) : (
           <>
+            <ReportPrintToolbar
+              reportTitle="إعدادات طباعة كشف الزيادة والنقصان"
+              onPrint={() => triggerPrint('split')}
+            />
+
             {/* 4-Column KPI Summary Strip */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">

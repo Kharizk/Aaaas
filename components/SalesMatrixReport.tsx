@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import Decimal from 'decimal.js';
 import { DailySales, Branch } from '../types';
 import { ReportLayout } from './ReportLayout';
+import { useReportPrintSettings } from './ReportPrintContext';
 import { useNotification } from './Notifications';
 import {
   formatMoney,
@@ -27,8 +28,11 @@ export const SalesMatrixReport: React.FC<SalesMatrixReportProps> = ({ branches, 
   const { notify } = useNotification();
   const [selectedBranch, setSelectedBranch] = useState<string>('all');
   const [reportMode, setReportMode] = useState<'range' | 'compare'>('compare');
-  const [printOrientation, setPrintOrientation] = useState<'portrait' | 'landscape'>('landscape');
-  const [showHeader, setShowHeader] = useState(true);
+  const { settings: printPrefs, updateSettings: updatePrintPrefs } = useReportPrintSettings();
+  const printOrientation = printPrefs.orientation;
+  const setPrintOrientation = (val: 'portrait' | 'landscape') => updatePrintPrefs({ orientation: val });
+  const showHeader = printPrefs.showHeader;
+  const setShowHeader = (val: boolean) => updatePrintPrefs({ showHeader: val });
 
   const currentMonthStr = new Date().toISOString().slice(0, 7);
   const [startMonth, setStartMonth] = useState(() => {

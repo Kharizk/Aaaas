@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import Decimal from 'decimal.js';
 import { Branch, DailySales, Expense, Product, ReturnRecord } from '../../types';
 import { ReportLayout } from '../ReportLayout';
+import { useReportPrintSettings } from '../ReportPrintContext';
 import { useSystemSettings } from '../SystemSettingsContext';
 import { useNotification } from '../Notifications';
 import {
@@ -55,7 +56,9 @@ export const IncomeStatementReport: React.FC<FinancialReportCommonProps> = ({
   });
   const [dateTo, setDateTo] = useState(() => new Date().toISOString().split('T')[0]);
   const [selectedBranch, setSelectedBranch] = useState<string>('all');
-  const [showHeader, setShowHeader] = useState(true);
+  const { settings: printPrefs, updateSettings: updatePrintPrefs } = useReportPrintSettings();
+  const showHeader = printPrefs.showHeader;
+  const setShowHeader = (val: boolean) => updatePrintPrefs({ showHeader: val });
 
   const productMap = useMemo(() => {
     const m = new Map<string, Product>();
@@ -544,7 +547,9 @@ export const VatTaxReport: React.FC<{
   });
   const [dateTo, setDateTo] = useState(() => new Date().toISOString().split('T')[0]);
   const [selectedBranch, setSelectedBranch] = useState<string>('all');
-  const [showHeader, setShowHeader] = useState(true);
+  const { settings: printPrefs, updateSettings: updatePrintPrefs } = useReportPrintSettings();
+  const showHeader = printPrefs.showHeader;
+  const setShowHeader = (val: boolean) => updatePrintPrefs({ showHeader: val });
 
   const getBranchName = (id?: string) => branches.find((b) => b.id === id)?.name || 'الفرع الرئيسي';
 
