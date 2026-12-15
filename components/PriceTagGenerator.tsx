@@ -9,7 +9,7 @@ import {
   ZoomIn, ZoomOut, Image as ImageIcon, X, Save, FolderOpen, Loader2,
   Monitor, Paintbrush, AlignCenter, AlignRight, AlignLeft,
   MousePointer2, AppWindow, Type as TypeIcon, Hash, Receipt, LayoutGrid, Clock, FilePlus, SlidersHorizontal, Palette, Frame, Layers, ChevronDown, ChevronUp, Settings, Eye,
-  ScanLine, Tag as TagIcon, Zap, CheckCircle2, LayoutTemplate, Columns, Rows, Barcode as BarcodeIcon, Copy
+  ScanLine, Tag as TagIcon, Zap, CheckCircle2, LayoutTemplate, Columns, Rows, Barcode as BarcodeIcon, Copy, CopyPlus, Pencil, Check
 } from 'lucide-react';
 
 const SaudiRiyalIcon = ({ className, style, color }: { className?: string, style?: React.CSSProperties, color?: string }) => (
@@ -99,6 +99,23 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
   const [isMultipleAdd, setIsMultipleAdd] = useState(false);
   const [sidebarTab, setSidebarTab] = useState<'general' | 'item'>('general');
 
+  // Clone project (Save As / New copy from existing) modal state
+  const [cloneProjectModal, setCloneProjectModal] = useState<{
+    isOpen: boolean;
+    sourceList: SavedTagList | null; // null = current open project
+    newName: string;
+    openAfterCreate: boolean;
+  } | null>(null);
+  const [isCloningProject, setIsCloningProject] = useState(false);
+
+  // Direct on-label inline editing state
+  const [inlineEdit, setInlineEdit] = useState<{
+    tagId: string;
+    field: 'name' | 'price' | 'cartonPrice' | 'originalPrice' | 'unitName';
+  } | null>(null);
+  const [quickEditTagId, setQuickEditTagId] = useState<string | null>(null);
+  const tagElementRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
   // Accordion State
   const [openSections, setOpenSections] = useState({
       templates: true,
@@ -178,7 +195,14 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
   ];
 
   useEffect(() => { fetchSavedLists(); }, []);
-  useEffect(() => { if (activeTagIds.length === 1 && nameInputRef.current) nameInputRef.current.focus(); }, [activeTagIds]);
+  useEffect(() => {
+    if (inlineEdit && !activeTagIds.includes(inlineEdit.tagId)) {
+      setInlineEdit(null);
+    }
+    if (quickEditTagId && !activeTagIds.includes(quickEditTagId)) {
+      setQuickEditTagId(null);
+    }
+  }, [activeTagIds, inlineEdit, quickEditTagId]);
   useEffect(() => { setPickerSelectedIndex(0); }, [searchTerm]);
 
   const fetchSavedLists = async () => {
@@ -331,20 +355,87 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
     });
   };
 
-  const duplicateProject = async (list: SavedTagList) => {
+  const openCloneProjectModal = (sourceList: SavedTagList | null) => {
+    if (!sourceList && selectedTags.length === 0) {
+      addToast("المشروع الحالي فارغ، أضف ملصقاً واحداً على الأقل لإنشاء نسخة", "warning");
+      return;
+    }
+    const baseName = (sourceList ? sourceList.name : listName).trim() || 'مشروع ملصقات';
+    setCloneProjectModal({
+      isOpen: true,
+      sourceList,
+      newName: `${baseName} - نسخة`,
+      openAfterCreate: true,
+    });
+  };
+
+  const handleConfirmCloneProject = async () => {
+    if (!cloneProjectModal) return;
+    const trimmedName = cloneProjectModal.newName.trim();
+    if (!trimmedName) {
+      addToast("الرجاء إدخال اسم النسخة الجديدة", "error");
+      return;
+    }
+
+    setIsCloningProject(true);
     try {
+      const isFromCurrent = cloneProjectModal.sourceList === null;
+      const sourceTags = isFromCurrent ? selectedTags : (cloneProjectModal.sourceList?.tags || []);
+      const sourceStyles = isFromCurrent
+        ? globalStyles
+        : (cloneProjectModal.sourceList?.styles || globalStyles);
+
+      if (isFromCurrent && autoSyncProductPrice && sourceTags.length > 0) {
+        await syncTagPricesToProducts(sourceTags, false);
+      }
+
+      const clonedTags: SelectedTag[] = sourceTags.map(tag => ({
+        ...tag,
+        id: generateId(),
+        styles: tag.styles ? { ...tag.styles, currencySymbolImage: null, logoUrl: null } : undefined,
+      }));
+
+      const { previewZoom: _ignoredZoom, ...stylesWithoutZoom } = sourceStyles as TagStyles;
       const newList: SavedTagList = {
-        ...list,
-        id: crypto.randomUUID(),
-        name: `${list.name} (نسخة)`,
-        date: new Date().toISOString()
+        id: generateId(),
+        name: trimmedName,
+        date: new Date().toISOString(),
+        tags: clonedTags,
+        styles: {
+          ...stylesWithoutZoom,
+          logoUrl: null,
+          currencySymbolImage: null,
+        },
       };
+
       await db.tagLists.upsert(newList);
-      fetchSavedLists();
-      addToast("تم نسخ المشروع بنجاح", "success");
+      await fetchSavedLists();
+
+      if (cloneProjectModal.openAfterCreate) {
+        setListName(newList.name);
+        setSelectedTags(clonedTags);
+        setActiveListId(newList.id);
+        setGlobalStyles(prev => ({
+          ...prev,
+          ...stylesWithoutZoom,
+          logoUrl: isFromCurrent ? prev.logoUrl : (sourceStyles as TagStyles)?.logoUrl || prev.logoUrl,
+          currencySymbolImage: settings.currencySymbolImage || prev.currencySymbolImage || null,
+          previewZoom: prev.previewZoom,
+        }));
+        setActiveTagIds([]);
+        setInlineEdit(null);
+        setQuickEditTagId(null);
+        setShowSavedLists(false);
+        setHasStarted(true);
+      }
+
+      setCloneProjectModal(null);
+      addToast(`تم إنشاء النسخة الجديدة «${trimmedName}» بنجاح`, "success");
     } catch (e) {
-      console.error("Duplicate Project Error:", e);
-      addToast("فشل نسخ المشروع", "error");
+      console.error("Clone Project Error:", e);
+      addToast("فشل إنشاء النسخة الجديدة", "error");
+    } finally {
+      setIsCloningProject(false);
     }
   };
 
@@ -444,9 +535,28 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
   };
 
   const handleDuplicate = (tag: SelectedTag) => {
-    const newTag = { ...tag, id: generateId() };
+    if (selectedTags.length >= 16) {
+      addToast("الصفحة ممتلئة (16 ملصق كحد أقصى)", "warning");
+      return;
+    }
+    const newTag: SelectedTag = {
+      ...tag,
+      id: generateId(),
+      styles: tag.styles ? { ...tag.styles } : undefined,
+    };
     setSelectedTags(prev => [...prev, newTag]);
     setActiveTagIds([newTag.id]);
+    setSidebarTab('item');
+    setInlineEdit(null);
+    setQuickEditTagId(null);
+    addToast("تم نسخ الملصق والانتقال إليه تلقائياً", "success");
+
+    window.setTimeout(() => {
+      const el = tagElementRefs.current[newTag.id];
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      }
+    }, 60);
   };
 
   const handleStyleChange = (key: keyof TagStyleOverrides | keyof TagStyles, value: any) => {
@@ -557,7 +667,7 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
       return <SaudiRiyalIcon className={className} style={{ ...style, ...sizeStyle }} color={color} />;
   };
 
-  const renderTagLayout = (tag: SelectedTag | undefined, s: any) => {
+  const renderTagLayout = (tag: SelectedTag | undefined, s: any, interactive = false) => {
       if (!tag) {
           return (
             <div className="h-full w-full flex items-center justify-center group cursor-pointer bg-gray-50/30 hover:bg-gray-50 transition-colors duration-300 print:hidden" onClick={() => { setActiveTagIds([]); setShowProductPicker(true); }}>
@@ -567,6 +677,224 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
             </div>
           );
       }
+
+      const isEditingField = (field: 'name' | 'price' | 'cartonPrice' | 'originalPrice' | 'unitName') =>
+          interactive && inlineEdit?.tagId === tag.id && inlineEdit.field === field;
+
+      const startInlineField = (
+          e: React.MouseEvent,
+          field: 'name' | 'price' | 'cartonPrice' | 'originalPrice' | 'unitName'
+      ) => {
+          if (!interactive) return;
+          e.stopPropagation();
+          setQuickEditTagId(null);
+          setInlineEdit({ tagId: tag.id, field });
+      };
+
+      const EditableName = ({
+          className = '',
+          style = {},
+      }: {
+          className?: string;
+          style?: React.CSSProperties;
+      }) => {
+          if (isEditingField('name')) {
+              return (
+                  <textarea
+                      autoFocus
+                      rows={2}
+                      value={tag.name}
+                      onClick={(e) => e.stopPropagation()}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => updateTag(tag.id, { name: e.target.value })}
+                      onBlur={() => setInlineEdit(null)}
+                      onKeyDown={(e) => {
+                          if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Escape') {
+                              e.preventDefault();
+                              setInlineEdit(null);
+                          }
+                      }}
+                      className="w-full resize-none rounded bg-white/95 text-slate-900 ring-2 ring-sap-primary px-1 py-0.5 leading-tight focus:outline-none z-30"
+                      style={{
+                          fontSize: style.fontSize,
+                          fontWeight: style.fontWeight,
+                          textAlign: (style.textAlign as any) || s.textAlign || 'center',
+                      }}
+                  />
+              );
+          }
+          return (
+              <span
+                  onClick={(e) => startInlineField(e, 'name')}
+                  title={interactive ? 'انقر لتعديل اسم الصنف مباشرة' : undefined}
+                  className={`${className} ${
+                      interactive
+                          ? 'cursor-text hover:ring-1 hover:ring-dashed hover:ring-sap-primary/80 rounded px-0.5 transition-shadow'
+                          : ''
+                  }`}
+                  style={style}
+              >
+                  {tag.name || (interactive ? 'انقر لكتابة الاسم...' : '')}
+              </span>
+          );
+      };
+
+      const EditableCartonValue = ({
+          className = '',
+          style = {},
+      }: {
+          className?: string;
+          style?: React.CSSProperties;
+      }) => {
+          if (isEditingField('cartonPrice')) {
+              return (
+                  <input
+                      type="text"
+                      inputMode="decimal"
+                      autoFocus
+                      value={tag.cartonPrice || ''}
+                      onClick={(e) => e.stopPropagation()}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => updateTag(tag.id, { cartonPrice: e.target.value })}
+                      onBlur={() => {
+                          void handleTagPriceBlur(tag);
+                          setInlineEdit(null);
+                      }}
+                      onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === 'Escape') {
+                              e.preventDefault();
+                              void handleTagPriceBlur(tag);
+                              setInlineEdit(null);
+                          }
+                      }}
+                      className="bg-white text-blue-900 font-mono font-black text-center rounded ring-2 ring-blue-500 px-1 py-0 focus:outline-none"
+                      style={{
+                          fontSize: style.fontSize || `${s.cartonPriceFontSize || 10}px`,
+                          width: `${Math.max(4, (tag.cartonPrice || '').length + 2)}ch`,
+                      }}
+                  />
+              );
+          }
+          return (
+              <span
+                  onClick={(e) => startInlineField(e, 'cartonPrice')}
+                  title={interactive ? 'انقر لتعديل سعر الكرتون مباشرة' : undefined}
+                  className={`${className} ${
+                      interactive
+                          ? 'cursor-text hover:ring-1 hover:ring-dashed hover:ring-blue-500 rounded px-0.5'
+                          : ''
+                  }`}
+                  style={style}
+              >
+                  {tag.cartonPrice}
+              </span>
+          );
+      };
+
+      const EditableOriginalValue = ({
+          className = '',
+          style = {},
+      }: {
+          className?: string;
+          style?: React.CSSProperties;
+      }) => {
+          if (isEditingField('originalPrice')) {
+              return (
+                  <input
+                      type="text"
+                      inputMode="decimal"
+                      autoFocus
+                      value={tag.originalPrice || ''}
+                      onClick={(e) => e.stopPropagation()}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => updateTag(tag.id, { originalPrice: e.target.value })}
+                      onBlur={() => {
+                          void handleTagPriceBlur(tag);
+                          setInlineEdit(null);
+                      }}
+                      onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === 'Escape') {
+                              e.preventDefault();
+                              void handleTagPriceBlur(tag);
+                              setInlineEdit(null);
+                          }
+                      }}
+                      className="bg-white text-red-600 font-mono font-bold text-center rounded ring-2 ring-red-500 px-1 py-0 focus:outline-none"
+                      style={{
+                          fontSize: style.fontSize || '9px',
+                          width: `${Math.max(4, (tag.originalPrice || '').length + 2)}ch`,
+                      }}
+                  />
+              );
+          }
+          return (
+              <span
+                  onClick={(e) => startInlineField(e, 'originalPrice')}
+                  title={interactive ? 'انقر لتعديل السعر السابق مباشرة' : undefined}
+                  className={`${className} ${
+                      interactive
+                          ? 'cursor-text hover:ring-1 hover:ring-dashed hover:ring-red-400 rounded px-0.5'
+                          : ''
+                  }`}
+                  style={style}
+              >
+                  {tag.originalPrice}
+              </span>
+          );
+      };
+
+      const EditableUnitValue = ({
+          className = '',
+          style = {},
+          fallbackText,
+      }: {
+          className?: string;
+          style?: React.CSSProperties;
+          fallbackText?: string;
+      }) => {
+          if (isEditingField('unitName')) {
+              return (
+                  <input
+                      type="text"
+                      autoFocus
+                      value={tag.unitName || ''}
+                      onClick={(e) => e.stopPropagation()}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => updateTag(tag.id, { unitName: e.target.value })}
+                      onBlur={() => setInlineEdit(null)}
+                      onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === 'Escape') {
+                              e.preventDefault();
+                              setInlineEdit(null);
+                          }
+                      }}
+                      className="bg-white text-slate-900 font-bold text-center rounded ring-2 ring-sap-primary px-1 py-0 focus:outline-none"
+                      style={{
+                          fontSize: style.fontSize || `${s.unitFontSize || 9}px`,
+                          width: `${Math.max(5, (tag.unitName || '').length + 2)}ch`,
+                      }}
+                  />
+              );
+          }
+          return (
+              <span
+                  onClick={(e) => startInlineField(e, 'unitName')}
+                  title={interactive ? 'انقر لتعديل الوحدة مباشرة' : undefined}
+                  className={`${className} ${
+                      interactive
+                          ? 'cursor-text hover:ring-1 hover:ring-dashed hover:ring-sap-primary/80 rounded px-0.5'
+                          : ''
+                  }`}
+                  style={style}
+              >
+                  {tag.unitName || fallbackText || ''}
+              </span>
+          );
+      };
 
       // Helper to render price with currency symbol based on position
       const PriceWithCurrency = ({ priceComponent, scale = 1 }: { priceComponent?: React.ReactNode, scale?: number } = {}) => {
@@ -584,7 +912,60 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
               </div>
           );
 
-          const price = priceComponent || <span className="shrink-0" style={{ fontSize: `${s.priceFontSize * scale}pt`, color: s.priceColor, fontWeight: s.priceWeight, fontFamily: 'monospace' }}>{tag.price}</span>;
+          const price = isEditingField('price') ? (
+              <input
+                  type="text"
+                  inputMode="decimal"
+                  autoFocus
+                  value={tag.price}
+                  onClick={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => handleTagPriceChange(tag, e.target.value)}
+                  onBlur={() => {
+                      void handleTagPriceBlur(tag);
+                      setInlineEdit(null);
+                  }}
+                  onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === 'Escape') {
+                          e.preventDefault();
+                          void handleTagPriceBlur(tag);
+                          setInlineEdit(null);
+                      }
+                  }}
+                  className="shrink-0 bg-white/95 text-slate-900 rounded ring-2 ring-sap-primary px-1 text-center focus:outline-none leading-none"
+                  style={{
+                      fontSize: `${Math.min(s.priceFontSize * scale, 34)}pt`,
+                      fontWeight: s.priceWeight,
+                      fontFamily: 'monospace',
+                      width: `${Math.max(4, (tag.price || '').length + 2)}ch`,
+                  }}
+              />
+          ) : (
+              <div
+                  onClick={(e) => startInlineField(e, 'price')}
+                  title={interactive ? 'انقر لتعديل السعر مباشرة' : undefined}
+                  className={`shrink-0 ${
+                      interactive
+                          ? 'cursor-text hover:ring-1 hover:ring-dashed hover:ring-sap-primary/80 rounded px-0.5 transition-shadow'
+                          : ''
+                  }`}
+              >
+                  {priceComponent || (
+                      <span
+                          className="shrink-0"
+                          style={{
+                              fontSize: `${s.priceFontSize * scale}pt`,
+                              color: s.priceColor,
+                              fontWeight: s.priceWeight,
+                              fontFamily: 'monospace',
+                          }}
+                      >
+                          {tag.price}
+                      </span>
+                  )}
+              </div>
+          );
 
           if (position === 'before') {
               return <div className="flex items-center flex-nowrap shrink-0" style={{ gap: `${margin}px` }}>{symbol}{price}</div>;
@@ -625,16 +1006,15 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                         transform: `translate(${s.nameOffsetX || 0}px, ${s.nameOffsetY || 0}px)`
                     }}
                 >
-                    <span 
+                    <EditableName
                         className="leading-tight break-words w-full line-clamp-2"
                         style={{ 
                             fontSize: `${s.nameFontSize}pt`, 
                             color: s.nameColor, 
                             fontWeight: s.nameWeight,
+                            textAlign: s.textAlign,
                         }}
-                    >
-                        {tag.name}
-                    </span>
+                    />
                 </div>
 
                 {/* Bottom: Price Section */}
@@ -643,7 +1023,7 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                     {/* Original Price Sticker */}
                     {s.showOriginalPrice && tag.originalPrice && (
                         <div className="absolute -top-3 right-2 bg-red-500 text-white px-1.5 py-0.5 rounded shadow-sm transform rotate-[-3deg] z-20 border border-red-600">
-                            <span className="text-[7px] font-bold line-through opacity-90">{tag.originalPrice}</span>
+                            <EditableOriginalValue className="text-[7px] font-bold line-through opacity-90" />
                         </div>
                     )}
 
@@ -655,12 +1035,10 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                                 <span className="text-[5px] text-gray-500 font-bold leading-none">السعر شامل الضريبة</span>
                                 {tag.showCartonPrice !== false && tag.cartonPrice && <span className="text-blue-600 font-bold leading-none mt-0.5" style={{ fontSize: `${s.pieceFontSize || 6}px` }}>للحبة</span>}
                                 {s.showUnit && tag.unitName && (
-                                    <span 
-                                        style={{ color: s.unitColor, borderColor: s.unitColor, fontSize: `${s.unitFontSize || 8}px` }} 
+                                    <EditableUnitValue
+                                        style={{ color: s.unitColor, borderColor: s.unitColor, fontSize: `${s.unitFontSize || 8}px` }}
                                         className="font-bold px-1 py-0 rounded border border-opacity-30 leading-none mt-0.5 bg-white"
-                                    >
-                                        {tag.unitName}
-                                    </span>
+                                    />
                                 )}
                             </div>
                         </div>
@@ -669,7 +1047,7 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                         {tag.showCartonPrice !== false && tag.cartonPrice && (
                             <div className="flex flex-col items-center justify-center bg-blue-50/80 border border-blue-100 rounded px-1.5 py-0.5 shrink-0" style={{ transform: `translate(${s.cartonPriceOffsetX || 0}px, ${s.cartonPriceOffsetY || 0}px)` }}>
                                 <span className="text-[5px] font-bold text-blue-800 leading-none mb-0.5">سعر الكرتون</span>
-                                <span className="font-black text-blue-900 leading-none" style={{ fontSize: `${s.cartonPriceFontSize || 10}px` }}>{tag.cartonPrice}</span>
+                                <EditableCartonValue className="font-black text-blue-900 leading-none" style={{ fontSize: `${s.cartonPriceFontSize || 10}px` }} />
                             </div>
                         )}
                     </div>
@@ -700,7 +1078,7 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                     {s.showOriginalPrice && tag.originalPrice && (
                       <div className="absolute top-2 flex flex-col items-center">
                         <span className="text-[7px] font-bold uppercase opacity-40 leading-none">Original</span>
-                        <span style={{ fontSize: '8pt', color: s.originalPriceColor, textDecoration: 'line-through' }} className="font-black">{tag.originalPrice}</span>
+                        <EditableOriginalValue style={{ fontSize: '8pt', color: s.originalPriceColor, textDecoration: 'line-through' }} className="font-black" />
                       </div>
                     )}
                     
@@ -723,7 +1101,7 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                     {tag.showCartonPrice !== false && tag.cartonPrice && (
                         <div className="mt-1 bg-blue-50 border border-blue-100 rounded px-2 py-0.5 w-full flex justify-between items-center">
                             <span className="text-[6px] font-bold text-blue-800">الكرتون</span>
-                            <span className="font-black text-blue-900" style={{ fontSize: `${s.cartonPriceFontSize || 10}px` }}>{tag.cartonPrice}</span>
+                            <EditableCartonValue className="font-black text-blue-900" style={{ fontSize: `${s.cartonPriceFontSize || 10}px` }} />
                         </div>
                     )}
                 </div>
@@ -738,11 +1116,11 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                         )}
                     </div>
 
-                    <div 
-                        className="flex-1 flex items-center justify-end text-right break-words leading-tight my-1"
-                        style={{ fontSize: `${s.nameFontSize}pt`, color: s.nameColor, fontWeight: s.nameWeight }}
-                    >
-                        {tag.name}
+                    <div className="flex-1 flex items-center justify-end text-right break-words leading-tight my-1">
+                        <EditableName
+                            className="leading-tight break-words w-full text-right"
+                            style={{ fontSize: `${s.nameFontSize}pt`, color: s.nameColor, fontWeight: s.nameWeight, textAlign: 'right' }}
+                        />
                     </div>
 
                     <div className="flex justify-center items-end border-t border-gray-100 pt-2 relative w-full">
@@ -753,9 +1131,10 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                         {s.showUnit && tag.unitName && (
                             <div className="flex flex-col items-end absolute right-0 bottom-0">
                                 <span className="text-[6px] font-bold text-gray-400 uppercase">Unit Measure</span>
-                                <span style={{ color: s.unitColor, fontSize: `${s.unitFontSize || 10}px` }} className="font-black px-2 py-0.5 bg-gray-50 border border-gray-100 rounded-sm">
-                                  {tag.unitName}
-                                </span>
+                                <EditableUnitValue
+                                    style={{ color: s.unitColor, fontSize: `${s.unitFontSize || 10}px` }}
+                                    className="font-black px-2 py-0.5 bg-gray-50 border border-gray-100 rounded-sm"
+                                />
                             </div>
                         )}
                     </div>
@@ -777,25 +1156,31 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                     ) : (
                         <div className="w-1"></div>
                     )}
-                    {s.showUnit && tag.unitName && <span className="font-bold bg-white text-black px-1 rounded-sm" style={{ color: s.unitColor, fontSize: `${s.unitFontSize || 10}px` }}>{tag.unitName}</span>}
+                    {s.showUnit && tag.unitName && (
+                        <EditableUnitValue
+                            className="font-bold bg-white text-black px-1 rounded-sm"
+                            style={{ color: s.unitColor, fontSize: `${s.unitFontSize || 10}px` }}
+                        />
+                    )}
                 </div>
                 <div className="flex-1 flex items-center justify-center p-2 text-center" style={{ backgroundColor: s.backgroundColor }}>
-                    <div style={{ fontSize: `${s.nameFontSize}pt`, color: s.nameColor, fontWeight: '900', textTransform: 'uppercase' }} className="leading-tight">
-                        {tag.name}
-                    </div>
+                    <EditableName
+                        style={{ fontSize: `${s.nameFontSize}pt`, color: s.nameColor, fontWeight: '900', textTransform: 'uppercase', textAlign: 'center' }}
+                        className="leading-tight w-full"
+                    />
                 </div>
                 <div className="flex items-center justify-between px-3 py-2 border-t-4 border-black" style={{ backgroundColor: s.backgroundColor }}>
                     <div className="flex flex-col gap-1">
                         {s.showOriginalPrice && tag.originalPrice && (
                             <div className="flex flex-col">
                                 <span className="text-[7px] font-bold text-gray-500">WAS</span>
-                                <span className="text-xs font-bold line-through text-gray-400">{tag.originalPrice}</span>
+                                <EditableOriginalValue className="text-xs font-bold line-through text-gray-400" />
                             </div>
                         )}
                         {tag.showCartonPrice !== false && tag.cartonPrice && (
                             <div className="flex flex-col bg-black text-white px-1 py-0.5 rounded-sm">
                                 <span className="text-[6px] font-bold">CARTON</span>
-                                <span className="font-bold" style={{ fontSize: `${s.cartonPriceFontSize || 10}px` }}>{tag.cartonPrice}</span>
+                                <EditableCartonValue className="font-bold" style={{ fontSize: `${s.cartonPriceFontSize || 10}px` }} />
                             </div>
                         )}
                     </div>
@@ -829,10 +1214,10 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                      {/* Shine Effect */}
                      <div className="absolute top-[-50%] left-[-50%] w-[200%] h-[200%] bg-gradient-to-br from-white/30 to-transparent rounded-full blur-3xl pointer-events-none"></div>
                      
-                     <div className="flex flex-col items-center z-10 relative transform transition-transform group-hover:scale-105 duration-300">
+                     <div className="flex flex-col items-center z-10 relative">
                         {s.showOriginalPrice && tag.originalPrice && (
                             <div className="relative mb-0.5">
-                                <span className="text-lg font-bold opacity-60 line-through decoration-red-500/50 decoration-2" style={{ color: s.priceColor }}>{tag.originalPrice}</span>
+                                <EditableOriginalValue className="text-lg font-bold opacity-60 line-through decoration-red-500/50 decoration-2" style={{ color: s.priceColor }} />
                             </div>
                         )}
                         <div className="flex items-start leading-none drop-shadow-sm">
@@ -843,7 +1228,7 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                         {tag.showCartonPrice !== false && tag.cartonPrice && (
                             <div className="mt-1 bg-white/80 backdrop-blur-sm border border-gray-200 rounded-full px-3 py-0.5 shadow-sm flex items-center gap-1">
                                 <span className="text-[8px] font-bold text-gray-500">الكرتون:</span>
-                                <span className="font-black text-gray-800" style={{ fontSize: `${s.cartonPriceFontSize || 10}px` }}>{tag.cartonPrice}</span>
+                                <EditableCartonValue className="font-black text-gray-800" style={{ fontSize: `${s.cartonPriceFontSize || 10}px` }} />
                             </div>
                         )}
                      </div>
@@ -851,14 +1236,16 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
 
                 {/* Bottom Section - Name */}
                 <div className="h-[35%] p-2 flex flex-col items-center justify-center text-center relative border-t border-black/5" style={{ backgroundColor: s.nameBackgroundColor || '#f8fafc' }}>
-                    <div style={{ fontSize: `${s.nameFontSize}pt`, color: s.nameColor, fontWeight: '800' }} className="leading-tight line-clamp-2 font-sans w-full px-1">
-                        {tag.name}
-                    </div>
+                    <EditableName
+                        style={{ fontSize: `${s.nameFontSize}pt`, color: s.nameColor, fontWeight: '800', textAlign: 'center' }}
+                        className="leading-tight line-clamp-2 font-sans w-full px-1"
+                    />
                     
                     {s.showUnit && tag.unitName && (
-                        <span className="absolute bottom-1 right-2 font-bold bg-gray-200/50 px-1.5 py-0.5 rounded text-gray-600" style={{ fontSize: `${s.unitFontSize || 9}px` }}>
-                            {tag.unitName}
-                        </span>
+                        <EditableUnitValue
+                            className="absolute bottom-1 right-2 font-bold bg-gray-200/50 px-1.5 py-0.5 rounded text-gray-600"
+                            style={{ fontSize: `${s.unitFontSize || 9}px` }}
+                        />
                     )}
 
                     <span className="absolute bottom-1 left-1/2 -translate-x-1/2 text-[6px] font-mono opacity-40 text-center" style={{ fontSize: s.codeFontSize ? `${s.codeFontSize}px` : undefined }}>{itemCode}</span>
@@ -880,24 +1267,30 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
             <div className="flex flex-col h-full border-2 border-red-600 relative overflow-hidden">
                 <div className="absolute top-0 right-0 bg-red-600 text-white text-[9px] font-bold px-3 py-1 rounded-bl-lg z-10">SALE</div>
                 <div className="flex-1 p-2 flex flex-col justify-start pt-6">
-                    <div style={{ fontSize: `${s.nameFontSize}pt`, color: s.nameColor, fontWeight: s.nameWeight }} className="leading-tight text-right mb-auto">
-                        {tag.name}
-                    </div>
+                    <EditableName
+                        style={{ fontSize: `${s.nameFontSize}pt`, color: s.nameColor, fontWeight: s.nameWeight, textAlign: 'right' }}
+                        className="leading-tight text-right mb-auto w-full"
+                    />
                     <div className="flex items-end justify-between mt-1">
                         <div>
                             {s.showOriginalPrice && tag.originalPrice && (
                                 <div className="bg-red-50 text-red-600 px-1 rounded mb-1 w-fit">
                                     <span className="text-[9px] font-bold">كان: </span>
-                                    <span className="text-xs font-bold line-through">{tag.originalPrice}</span>
+                                    <EditableOriginalValue className="text-xs font-bold line-through" />
                                 </div>
                             )}
                             {tag.showCartonPrice !== false && tag.cartonPrice && (
                                 <div className="bg-blue-50 text-blue-800 px-1 rounded mb-1 w-fit border border-blue-100">
                                     <span className="text-[8px] font-bold">الكرتون: </span>
-                                    <span className="font-black" style={{ fontSize: `${s.cartonPriceFontSize || 10}px` }}>{tag.cartonPrice}</span>
+                                    <EditableCartonValue className="font-black" style={{ fontSize: `${s.cartonPriceFontSize || 10}px` }} />
                                 </div>
                             )}
-                            {s.showUnit && tag.unitName && <span className="font-bold" style={{ color: s.unitColor, fontSize: `${s.unitFontSize || 9}px` }}>{tag.unitName}</span>}
+                            {s.showUnit && tag.unitName && (
+                                <EditableUnitValue
+                                    className="font-bold"
+                                    style={{ color: s.unitColor, fontSize: `${s.unitFontSize || 9}px` }}
+                                />
+                            )}
                         </div>
                         <div className="flex flex-col items-end">
                             <PriceWithCurrency />
@@ -915,8 +1308,6 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
       if (s.template === 'yellow_shelf_label') {
           const product = products.find(p => p.id === tag.productId);
           const barcode = product?.code || '---';
-          const itemCode = product?.code || '---';
-          const [intPart, decPart] = tag.price.split('.');
           const unitDisplay = (s.showUnit && tag.unitName) ? tag.unitName : 'حبة';
           
           return (
@@ -924,18 +1315,21 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                 {/* Right Section (Product Details) */}
                 <div className="w-[65%] shrink-0 flex flex-col p-2 relative border-l border-black/20">
                     {/* Product Name */}
-                    <div 
-                        className="flex-1 flex items-start justify-start text-right leading-snug break-words mb-1 font-bold"
-                        style={{ fontSize: `${s.nameFontSize}pt`, color: s.nameColor }}
-                    >
-                        {tag.name}
+                    <div className="flex-1 flex items-start justify-start text-right leading-snug break-words mb-1 font-bold">
+                        <EditableName
+                            className="leading-snug break-words w-full text-right font-bold"
+                            style={{ fontSize: `${s.nameFontSize}pt`, color: s.nameColor, textAlign: 'right' }}
+                        />
                     </div>
                     
                     {/* Bottom Details */}
                     <div className="mt-auto text-[9px] font-bold space-y-0.5 pt-1">
                         <div className="flex justify-between items-center flex-nowrap" style={{ color: s.unitColor }}>
                             <span className="shrink-0">العبوة: 1</span>
-                            <span className="shrink-0">الوحدة: {unitDisplay}</span>
+                            <span className="shrink-0 flex items-center gap-0.5">
+                                <span>الوحدة:</span>
+                                <EditableUnitValue fallbackText={unitDisplay} style={{ color: s.unitColor, fontSize: '9px' }} />
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -949,7 +1343,7 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                     {tag.showCartonPrice !== false && tag.cartonPrice && (
                         <div className="w-full flex justify-between items-center bg-white border border-black px-1 rounded-sm my-0.5">
                             <span className="text-[6px] font-bold">الكرتون</span>
-                            <span className="font-black" style={{ fontSize: `${s.cartonPriceFontSize || 10}px` }}>{tag.cartonPrice}</span>
+                            <EditableCartonValue className="font-black" style={{ fontSize: `${s.cartonPriceFontSize || 10}px` }} />
                         </div>
                     )}
                     
@@ -1042,9 +1436,115 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
     );
   };
 
+  const renderCloneProjectModal = () => {
+    if (!cloneProjectModal?.isOpen) return null;
+    const sourceLabel = cloneProjectModal.sourceList
+      ? cloneProjectModal.sourceList.name
+      : (listName.trim() || 'المشروع الحالي');
+    const sourceCount = cloneProjectModal.sourceList
+      ? (cloneProjectModal.sourceList.tags?.length || 0)
+      : selectedTags.length;
+
+    return (
+      <div
+        className="fixed inset-0 z-[210] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm"
+        onClick={() => !isCloningProject && setCloneProjectModal(null)}
+      >
+        <div
+          className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-gray-200 animate-in fade-in zoom-in-95 duration-200"
+          dir="rtl"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="bg-gray-900 text-white px-5 py-4 flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-black">
+              <CopyPlus size={18} />
+              <span>إنشاء نسخة جديدة باسم جديد</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => !isCloningProject && setCloneProjectModal(null)}
+              className="hover:bg-white/20 p-1 rounded-full transition-colors"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <div className="p-5 space-y-4">
+            <div className="text-xs text-gray-500 flex items-center justify-between border-b border-gray-100 pb-3">
+              <span>النسخة الأصلية: <strong className="text-gray-800">{sourceLabel}</strong></span>
+              <span className="font-mono tabular-nums font-bold text-gray-600">{sourceCount} ملصق</span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                اسم النسخة الجديدة
+              </label>
+              <input
+                type="text"
+                autoFocus
+                value={cloneProjectModal.newName}
+                onFocus={(e) => e.target.select()}
+                onChange={(e) =>
+                  setCloneProjectModal(prev => (prev ? { ...prev, newName: e.target.value } : null))
+                }
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleConfirmCloneProject();
+                  } else if (e.key === 'Escape') {
+                    setCloneProjectModal(null);
+                  }
+                }}
+                placeholder="مثال: عروض رمضان - رف المشروبات"
+                className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm font-bold text-gray-900 focus:border-sap-primary focus:ring-2 focus:ring-sap-primary/20 focus:outline-none"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={cloneProjectModal.openAfterCreate}
+                onChange={(e) =>
+                  setCloneProjectModal(prev =>
+                    prev ? { ...prev, openAfterCreate: e.target.checked } : null
+                  )
+                }
+                className="w-4 h-4 rounded accent-sap-primary"
+              />
+              <span className="text-xs font-bold text-gray-700">
+                فتح النسخة الجديدة مباشرة للتعديل
+              </span>
+            </label>
+          </div>
+
+          <div className="px-5 py-3.5 bg-gray-50 border-t border-gray-100 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={isCloningProject}
+              onClick={() => setCloneProjectModal(null)}
+              className="px-4 py-2 rounded-lg border border-gray-200 bg-white text-gray-600 hover:bg-gray-100 text-xs font-bold transition-colors whitespace-nowrap"
+            >
+              إلغاء
+            </button>
+            <button
+              type="button"
+              disabled={isCloningProject || !cloneProjectModal.newName.trim()}
+              onClick={() => void handleConfirmCloneProject()}
+              className="px-4 py-2 rounded-lg bg-sap-primary hover:bg-sap-primary-hover text-white text-xs font-black transition-colors flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap"
+            >
+              {isCloningProject ? <Loader2 size={14} className="animate-spin" /> : <CopyPlus size={14} />}
+              <span>إنشاء النسخة</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   if (!hasStarted && savedLists.length > 0) {
       return (
           <div className="h-full w-full bg-gray-50 flex items-center justify-center p-4">
+              {renderCloneProjectModal()}
               <div className="bg-white border border-gray-200 shadow-xl w-full max-w-2xl rounded-2xl overflow-hidden flex flex-col max-h-[80vh]">
                   <div className="p-8 bg-gradient-to-br from-sap-primary to-sap-primary/80 text-white">
                       <h1 className="text-3xl font-black mb-2 flex items-center gap-3"><LayoutGrid size={32}/> معالج طباعة الملصقات</h1>
@@ -1068,18 +1568,27 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
 
                       <div className="grid grid-cols-1 gap-2">
                           {savedLists.map(list => (
-                              <div key={list.id} onClick={() => loadProject(list)} className="p-4 border border-gray-100 hover:border-sap-primary/30 hover:bg-sap-highlight/5 rounded-xl cursor-pointer flex justify-between items-center group transition-all shadow-sm hover:shadow-md">
-                                  <div className="flex items-center gap-3">
-                                      <div className="bg-gray-100 p-2 rounded-lg text-gray-500 group-hover:text-sap-primary group-hover:bg-white transition-colors"><FolderOpen size={18}/></div>
-                                      <div>
-                                          <div className="font-bold text-gray-800 group-hover:text-sap-primary transition-colors">{list.name}</div>
-                                          <div className="text-xs text-gray-400 font-mono mt-0.5">{new Date(list.date).toLocaleDateString('ar-SA')}</div>
+                              <div key={list.id} onClick={() => loadProject(list)} className="p-4 border border-gray-100 hover:border-sap-primary/30 hover:bg-sap-highlight/5 rounded-xl cursor-pointer flex justify-between items-center group transition-all shadow-sm hover:shadow-md gap-3">
+                                  <div className="flex items-center gap-3 min-w-0">
+                                      <div className="bg-gray-100 p-2 rounded-lg text-gray-500 group-hover:text-sap-primary group-hover:bg-white transition-colors shrink-0"><FolderOpen size={18}/></div>
+                                      <div className="min-w-0">
+                                          <div className="font-bold text-gray-800 group-hover:text-sap-primary transition-colors truncate">{list.name}</div>
+                                          <div className="text-xs text-gray-400 font-mono mt-0.5 tabular-nums">
+                                              {new Date(list.date).toLocaleDateString('ar-SA')} · {list.tags?.length || 0} ملصق
+                                          </div>
                                       </div>
                                   </div>
-                                  <div className="flex items-center gap-2">
-                                      <div className="opacity-0 group-hover:opacity-100 transition-opacity text-sap-primary text-xs font-bold bg-sap-highlight/20 px-3 py-1 rounded-full">فتح</div>
-                                      <button onClick={(e) => { e.stopPropagation(); duplicateProject(list); }} className="text-gray-300 hover:text-sap-primary hover:bg-sap-highlight/10 p-2 rounded-lg transition-all opacity-0 group-hover:opacity-100" title="نسخ المشروع"><Copy size={16}/></button>
-                                      <button onClick={(e) => { e.stopPropagation(); deleteProject(list.id); }} className="text-gray-300 hover:text-red-500 hover:bg-red-50 p-2 rounded-lg transition-all opacity-0 group-hover:opacity-100"><Trash2 size={16}/></button>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                      <button
+                                          type="button"
+                                          onClick={(e) => { e.stopPropagation(); openCloneProjectModal(list); }}
+                                          className="flex items-center gap-1 text-gray-600 hover:text-sap-primary hover:bg-sap-highlight/15 px-2.5 py-1.5 rounded-lg border border-gray-200 hover:border-sap-primary/30 transition-all text-xs font-bold whitespace-nowrap"
+                                          title="إنشاء نسخة جديدة من هذا المشروع باسم جديد"
+                                      >
+                                          <CopyPlus size={14}/>
+                                          <span>نسخة جديدة</span>
+                                      </button>
+                                      <button type="button" onClick={(e) => { e.stopPropagation(); deleteProject(list.id); }} className="text-gray-400 hover:text-red-500 hover:bg-red-50 p-2 rounded-lg transition-all" title="حذف"><Trash2 size={15}/></button>
                                   </div>
                               </div>
                           ))}
@@ -1624,17 +2133,26 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                     <button 
                         onClick={handleSaveProject} 
                         disabled={isSaving} 
-                        className="flex items-center gap-1 px-2.5 py-1 text-gray-700 hover:text-sap-primary hover:bg-white rounded-md transition-all text-xs font-bold" 
-                        title="حفظ المشروع"
+                        className="flex items-center gap-1 px-2.5 py-1 text-gray-700 hover:text-sap-primary hover:bg-white rounded-md transition-all text-xs font-bold whitespace-nowrap" 
+                        title="حفظ المشروع الحالي"
                     >
                         {isSaving ? <Loader2 size={13} className="animate-spin text-sap-primary" /> : <Save size={13} className="text-gray-500 hover:text-sap-primary"/>}
                         <span className="hidden sm:inline">حفظ</span>
                     </button>
                     <div className="w-px h-3.5 bg-gray-200 mx-0.5"></div>
                     <button 
+                        onClick={() => openCloneProjectModal(null)} 
+                        className="flex items-center gap-1 px-2.5 py-1 text-gray-700 hover:text-sap-primary hover:bg-white rounded-md transition-all text-xs font-bold whitespace-nowrap" 
+                        title="حفظ كنسخة جديدة باسم جديد بدون تعديل النسخة الأصلية"
+                    >
+                        <CopyPlus size={13} className="text-gray-500 hover:text-sap-primary"/>
+                        <span className="hidden md:inline">نسخة جديدة</span>
+                    </button>
+                    <div className="w-px h-3.5 bg-gray-200 mx-0.5"></div>
+                    <button 
                         onClick={() => setShowSavedLists(true)} 
-                        className="flex items-center gap-1 px-2.5 py-1 text-gray-700 hover:text-sap-primary hover:bg-white rounded-md transition-all text-xs font-bold" 
-                        title="الأرشيف"
+                        className="flex items-center gap-1 px-2.5 py-1 text-gray-700 hover:text-sap-primary hover:bg-white rounded-md transition-all text-xs font-bold whitespace-nowrap" 
+                        title="الأرشيف والمشاريع المحفوظة"
                     >
                         <FolderOpen size={13} className="text-gray-500 hover:text-sap-primary"/>
                         <span className="hidden sm:inline">الأرشيف</span>
@@ -1712,16 +2230,10 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                             <button 
                                 onClick={() => {
                                     const currentTag = selectedTags.find(t => t.id === activeTagIds[0]);
-                                    if (currentTag && selectedTags.length < 16) {
-                                        const newTag = { ...currentTag, id: generateId() };
-                                        setSelectedTags(prev => [...prev, newTag]);
-                                        addToast("تم تكرار الملصق", "success");
-                                    } else if (selectedTags.length >= 16) {
-                                        addToast("الصفحة ممتلئة", "warning");
-                                    }
+                                    if (currentTag) handleDuplicate(currentTag);
                                 }}
-                                className="flex items-center gap-1 px-2.5 py-1 rounded-md text-blue-600 hover:bg-blue-50 text-xs font-bold transition-all"
-                                title="تكرار الملصق"
+                                className="flex items-center gap-1 px-2.5 py-1 rounded-md text-blue-600 hover:bg-blue-50 text-xs font-bold transition-all whitespace-nowrap"
+                                title="نسخ الملصق والانتقال إليه تلقائياً"
                             >
                                 <Copy size={13}/>
                                 <span className="hidden sm:inline">نسخ الملصق</span>
@@ -1776,6 +2288,13 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
         </div>
 
         <div 
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setActiveTagIds([]);
+              setInlineEdit(null);
+              setQuickEditTagId(null);
+            }
+          }}
           className="flex-1 overflow-auto p-4 sm:p-6 md:p-8 relative flex justify-center custom-scrollbar"
           style={{
             backgroundColor: '#f8fafc',
@@ -1839,41 +2358,50 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                 {Array.from({ length: 16 }).map((_, i) => {
                     const tag = selectedTags[i];
                     const s = getEffectiveStyle(tag);
-                    const isActive = tag && activeTagIds.includes(tag.id);
+                    const isActive = Boolean(tag && activeTagIds.includes(tag.id));
+                    const isSingleActive = Boolean(isActive && activeTagIds.length === 1);
+                    const isTopRow = i < 2;
                     return (
                         <div 
-                          key={i} 
+                          key={i}
+                          ref={(el) => {
+                            if (tag) tagElementRefs.current[tag.id] = el;
+                          }}
                           onClick={(e) => {
+                              e.stopPropagation();
                               if (!tag) {
                                   setActiveTagIds([]);
+                                  setInlineEdit(null);
+                                  setQuickEditTagId(null);
                                   setShowProductPicker(true);
                                   return;
                               }
                               if (e.ctrlKey || e.metaKey) {
+                                  setInlineEdit(null);
+                                  setQuickEditTagId(null);
                                   setActiveTagIds(prev => {
                                       const next = prev.includes(tag.id) ? prev.filter(id => id !== tag.id) : [...prev, tag.id];
                                       if (next.length > 0) setSidebarTab('item');
                                       return next;
                                   });
                               } else {
-                                  setActiveTagIds(prev => {
-                                      const isUnselecting = prev.includes(tag.id) && prev.length === 1;
-                                      if (isUnselecting) {
-                                          return [];
-                                      } else {
-                                          setSidebarTab('item');
-                                          return [tag.id];
-                                      }
-                                  });
+                                  if (!isSingleActive) {
+                                      setInlineEdit(null);
+                                      setQuickEditTagId(null);
+                                      setSidebarTab('item');
+                                      setActiveTagIds([tag.id]);
+                                  }
                               }
                           }}
-                          onDoubleClick={() => {
+                          onDoubleClick={(e) => {
                               if (!tag) return;
+                              e.stopPropagation();
                               setActiveTagIds([tag.id]);
                               setSidebarTab('item');
-                              setShowProductPicker(true);
+                              setInlineEdit(null);
+                              setQuickEditTagId(tag.id);
                           }}
-                          className={`relative transition-all duration-300 group overflow-hidden ${tag ? 'cursor-pointer hover:shadow-lg hover:-translate-y-[1px] border border-gray-100' : 'cursor-pointer'}`}
+                          className={`relative transition-all duration-200 group overflow-visible ${tag ? 'cursor-pointer hover:shadow-lg border border-gray-100' : 'cursor-pointer'}`}
                           style={{ 
                               width: `${labelWidth}mm`, 
                               height: `${globalStyles.tagHeight}mm`, 
@@ -1881,55 +2409,230 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
                               border: tag ? (s.showBorder ? '1px solid #e5e7eb' : '1px dashed #e2e8f0') : 'none', 
                               backgroundColor: tag ? s.backgroundColor : 'transparent',
                               boxShadow: isActive ? '0 0 0 2px #5B21B6, 0 10px 25px -5px rgba(91, 33, 182, 0.25)' : undefined,
-                              zIndex: isActive ? 10 : 1
+                              zIndex: isActive ? 40 : 1
                           }}
                         >
                             {tag ? (
                                 <>
-                                    {/* Selection/Deselection Deletion Dot */}
+                                    {/* Selection/Deselection Toggle Dot */}
                                     <div 
                                         onClick={(e) => {
                                             e.stopPropagation();
+                                            setInlineEdit(null);
+                                            setQuickEditTagId(null);
                                             setActiveTagIds(prev => {
                                                 const next = prev.includes(tag.id) ? prev.filter(id => id !== tag.id) : [...prev, tag.id];
                                                 if (next.length > 0) setSidebarTab('item');
                                                 return next;
                                             });
                                         }}
-                                        className="absolute top-2.5 right-2.5 z-30 transition-all duration-200 select-none print:hidden cursor-pointer"
-                                        title={isActive ? "إلغاء تحديد الملصق للحذف" : "تحديد الملصق للحذف"}
+                                        className="absolute top-1.5 right-1.5 z-30 transition-all duration-200 select-none print:hidden cursor-pointer"
+                                        title={isActive ? "إلغاء تحديد الملصق" : "تحديد الملصق"}
                                     >
                                         {isActive ? (
-                                            <div className="w-5.5 h-5.5 rounded-full bg-red-500 border-2 border-white text-white flex items-center justify-center shadow-md animate-in zoom-in-50 duration-150 ring-2 ring-red-500/30 hover:scale-110 transition-transform">
-                                                <div className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                                            <div className="w-5 h-5 rounded-full bg-sap-primary border-2 border-white text-white flex items-center justify-center shadow-md hover:scale-110 transition-transform">
+                                                <Check size={10} strokeWidth={3} />
                                             </div>
                                         ) : (
-                                            <div className="w-5.5 h-5.5 rounded-full border-2 border-gray-300 bg-white hover:border-gray-400 flex items-center justify-center transition-all duration-150 shadow-sm hover:scale-110 opacity-0 group-hover:opacity-100">
+                                            <div className="w-5 h-5 rounded-full border-2 border-gray-300 bg-white hover:border-sap-primary flex items-center justify-center transition-all duration-150 shadow-sm hover:scale-110 opacity-0 group-hover:opacity-100">
                                                 <div className="w-1.5 h-1.5 rounded-full bg-gray-300" />
                                             </div>
                                         )}
                                     </div>
 
-                                    <div className="w-full h-full pointer-events-none overflow-hidden">
-                                        {renderTagLayout(tag, s)}
+                                    <div className={`w-full h-full overflow-hidden ${isSingleActive ? 'pointer-events-auto' : 'pointer-events-none'}`}>
+                                        {renderTagLayout(tag, s, isSingleActive)}
                                     </div>
-                                    {isActive && activeTagIds.length === 1 && (
-                                        <div className="absolute -top-12 left-1/2 -translate-x-1/2 bg-white/95 backdrop-blur-md shadow-2xl rounded-full flex items-center gap-1 p-1.5 border border-gray-200/80 z-50 animate-in slide-in-from-bottom-2 duration-200">
-                                            <button onClick={(e) => { e.stopPropagation(); handleDuplicate(tag); }} className="p-1.5 hover:bg-gray-100 text-gray-600 rounded-full transition-colors" title="تكرار"><Copy size={15}/></button>
-                                            <button onClick={(e) => { e.stopPropagation(); setActiveTagIds([tag.id]); setShowProductPicker(true); }} className="p-1.5 hover:bg-gray-100 text-gray-600 rounded-full transition-colors" title="تغيير المنتج"><RefreshCw size={15}/></button>
+
+                                    {isSingleActive && (
+                                        <div
+                                            onClick={(e) => e.stopPropagation()}
+                                            className={`absolute left-1/2 -translate-x-1/2 bg-white/95 backdrop-blur-md shadow-2xl rounded-xl flex items-center gap-1 px-2 py-1 border border-gray-200 z-50 print:hidden whitespace-nowrap ${
+                                                isTopRow ? 'top-full mt-2' : 'bottom-full mb-2'
+                                            }`}
+                                        >
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setInlineEdit(null);
+                                                    setQuickEditTagId(prev => (prev === tag.id ? null : tag.id));
+                                                }}
+                                                className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors ${
+                                                    quickEditTagId === tag.id
+                                                        ? 'bg-sap-primary text-white'
+                                                        : 'text-sap-primary hover:bg-sap-primary/10'
+                                                }`}
+                                                title="تعديل كافة بيانات الملصق مباشرة"
+                                            >
+                                                <Pencil size={13} />
+                                                <span>تعديل</span>
+                                            </button>
+
+                                            <div className="w-px h-4 bg-gray-200 mx-0.5"></div>
+
+                                            <button
+                                                type="button"
+                                                onClick={(e) => { e.stopPropagation(); handleDuplicate(tag); }}
+                                                className="p-1.5 hover:bg-blue-50 text-blue-600 rounded-lg transition-colors"
+                                                title="نسخ الملصق والانتقال إليه"
+                                            >
+                                                <Copy size={14}/>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={(e) => { e.stopPropagation(); setActiveTagIds([tag.id]); setShowProductPicker(true); }}
+                                                className="p-1.5 hover:bg-gray-100 text-gray-600 rounded-lg transition-colors"
+                                                title="تغيير المنتج من القاعدة"
+                                            >
+                                                <RefreshCw size={14}/>
+                                            </button>
                                             
-                                            <div className="w-px h-4 bg-gray-200 mx-1"></div>
+                                            <div className="w-px h-4 bg-gray-200 mx-0.5"></div>
                                             
-                                            <button onClick={(e) => { e.stopPropagation(); updateTag(tag.id, { styles: { ...(tag.styles || {}), cartonPriceFontSize: (s.cartonPriceFontSize || 10) + 1 }}); }} className="p-1.5 hover:bg-blue-50 text-blue-600 rounded-full flex items-center gap-1 transition-colors" title="تكبير سعر الكرتون">
+                                            <button
+                                                type="button"
+                                                onClick={(e) => { e.stopPropagation(); updateTag(tag.id, { styles: { ...(tag.styles || {}), cartonPriceFontSize: (s.cartonPriceFontSize || 10) + 1 }}); }}
+                                                className="p-1.5 hover:bg-blue-50 text-blue-600 rounded-lg flex items-center transition-colors"
+                                                title="تكبير سعر الكرتون"
+                                            >
                                                 <span className="text-[10px] font-black">A+</span>
                                             </button>
-                                            <button onClick={(e) => { e.stopPropagation(); updateTag(tag.id, { styles: { ...(tag.styles || {}), cartonPriceFontSize: Math.max(4, (s.cartonPriceFontSize || 10) - 1) }}); }} className="p-1.5 hover:bg-blue-50 text-blue-600 rounded-full flex items-center gap-1 transition-colors" title="تصغير سعر الكرتون">
+                                            <button
+                                                type="button"
+                                                onClick={(e) => { e.stopPropagation(); updateTag(tag.id, { styles: { ...(tag.styles || {}), cartonPriceFontSize: Math.max(4, (s.cartonPriceFontSize || 10) - 1) }}); }}
+                                                className="p-1.5 hover:bg-blue-50 text-blue-600 rounded-lg flex items-center transition-colors"
+                                                title="تصغير سعر الكرتون"
+                                            >
                                                 <span className="text-[10px] font-black">A-</span>
                                             </button>
 
-                                            <div className="w-px h-4 bg-gray-200 mx-1"></div>
+                                            <div className="w-px h-4 bg-gray-200 mx-0.5"></div>
 
-                                            <button onClick={(e) => { e.stopPropagation(); handleRemove(tag.id); }} className="p-1.5 hover:bg-red-50 text-red-600 rounded-full transition-colors" title="حذف"><Trash2 size={15}/></button>
+                                            <button
+                                                type="button"
+                                                onClick={(e) => { e.stopPropagation(); handleRemove(tag.id); }}
+                                                className="p-1.5 hover:bg-red-50 text-red-600 rounded-lg transition-colors"
+                                                title="حذف الملصق"
+                                            >
+                                                <Trash2 size={14}/>
+                                            </button>
+                                        </div>
+                                    )}
+
+                                    {/* On-Label Quick Data Editor Popover */}
+                                    {isSingleActive && quickEditTagId === tag.id && (
+                                        <div
+                                            onClick={(e) => e.stopPropagation()}
+                                            onMouseDown={(e) => e.stopPropagation()}
+                                            dir="rtl"
+                                            className={`absolute left-1/2 -translate-x-1/2 w-[290px] bg-white border border-gray-200 rounded-xl shadow-2xl p-3.5 z-[60] print:hidden space-y-2.5 text-right ${
+                                                i >= 10 ? 'bottom-full mb-12' : 'top-full mt-12'
+                                            }`}
+                                        >
+                                            <div className="flex items-center justify-between border-b border-gray-100 pb-2">
+                                                <span className="text-xs font-black text-gray-900 flex items-center gap-1.5">
+                                                    <Pencil size={13} className="text-sap-primary" />
+                                                    <span>تعديل بيانات الملصق مباشرة</span>
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setQuickEditTagId(null)}
+                                                    className="p-1 text-gray-400 hover:text-gray-700 rounded-md hover:bg-gray-100"
+                                                >
+                                                    <X size={13} />
+                                                </button>
+                                            </div>
+
+                                            <div>
+                                                <label className="block text-[10px] font-bold text-gray-500 mb-1">اسم الصنف</label>
+                                                <input
+                                                    type="text"
+                                                    autoFocus
+                                                    value={tag.name}
+                                                    onChange={(e) => updateTag(tag.id, { name: e.target.value })}
+                                                    className="w-full px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs font-bold text-gray-900 focus:border-sap-primary focus:outline-none"
+                                                    placeholder="اسم المنتج..."
+                                                />
+                                            </div>
+
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <div>
+                                                    <label className="block text-[10px] font-bold text-sap-primary mb-1">السعر</label>
+                                                    <input
+                                                        type="text"
+                                                        inputMode="decimal"
+                                                        value={tag.price}
+                                                        onFocus={(e) => e.target.select()}
+                                                        onChange={(e) => handleTagPriceChange(tag, e.target.value)}
+                                                        onBlur={() => void handleTagPriceBlur(tag)}
+                                                        className="w-full px-2 py-1.5 border border-sap-primary/30 bg-sap-primary/5 rounded-lg text-xs font-mono font-black text-sap-primary text-center focus:border-sap-primary focus:outline-none"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="block text-[10px] font-bold text-blue-700 mb-1">سعر الكرتون</label>
+                                                    <input
+                                                        type="text"
+                                                        inputMode="decimal"
+                                                        value={tag.cartonPrice || ''}
+                                                        onFocus={(e) => e.target.select()}
+                                                        onChange={(e) => updateTag(tag.id, { cartonPrice: e.target.value, showCartonPrice: true })}
+                                                        onBlur={() => void handleTagPriceBlur(tag)}
+                                                        className="w-full px-2 py-1.5 border border-blue-200 bg-blue-50/50 rounded-lg text-xs font-mono font-bold text-blue-900 text-center focus:border-blue-500 focus:outline-none"
+                                                        placeholder="اختياري"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <div>
+                                                    <label className="block text-[10px] font-bold text-gray-500 mb-1">الوحدة</label>
+                                                    <input
+                                                        type="text"
+                                                        value={tag.unitName || ''}
+                                                        onChange={(e) => updateTag(tag.id, { unitName: e.target.value })}
+                                                        className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-xs font-bold text-center focus:border-sap-primary focus:outline-none"
+                                                        placeholder="حبة / كرتون"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="block text-[10px] font-bold text-red-500 mb-1">السعر السابق</label>
+                                                    <input
+                                                        type="text"
+                                                        inputMode="decimal"
+                                                        value={tag.originalPrice || ''}
+                                                        onFocus={(e) => e.target.select()}
+                                                        onChange={(e) => updateTag(tag.id, { originalPrice: e.target.value })}
+                                                        onBlur={() => void handleTagPriceBlur(tag)}
+                                                        className="w-full px-2 py-1.5 border border-red-200 bg-red-50/40 rounded-lg text-xs font-mono font-bold text-red-600 text-center focus:border-red-500 focus:outline-none"
+                                                        placeholder="0.00"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setQuickEditTagId(null);
+                                                        setShowProductPicker(true);
+                                                    }}
+                                                    className="text-[11px] font-bold text-gray-600 hover:text-sap-primary flex items-center gap-1"
+                                                >
+                                                    <RefreshCw size={12} />
+                                                    <span>استبدال بمنتج آخر</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        void handleTagPriceBlur(tag);
+                                                        setQuickEditTagId(null);
+                                                    }}
+                                                    className="px-3 py-1 bg-sap-primary text-white rounded-lg text-[11px] font-black"
+                                                >
+                                                    تم
+                                                </button>
+                                            </div>
                                         </div>
                                     )}
                                 </>
@@ -1949,26 +2652,40 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
         </div>
       </main>
 
-      {/* Modals: Saved Lists & Product Picker */}
+      {/* Modals: Saved Lists, Clone Project & Product Picker */}
+      {renderCloneProjectModal()}
       {showSavedLists && (
-          <div className="fixed inset-0 z-[100] bg-black/60 flex items-center justify-center p-10 backdrop-blur-sm transition-all">
-              <div className="bg-white w-[500px] shadow-2xl rounded-2xl overflow-hidden flex flex-col max-h-[80vh]">
+          <div className="fixed inset-0 z-[100] bg-black/60 flex items-center justify-center p-4 sm:p-10 backdrop-blur-sm transition-all">
+              <div className="bg-white w-full max-w-[540px] shadow-2xl rounded-2xl overflow-hidden flex flex-col max-h-[80vh]">
                 <div className="bg-gray-900 text-white px-5 py-4 flex justify-between items-center text-sm font-black shadow-md">
-                    <div className="flex items-center gap-2"><FolderOpen size={18}/> <span>فتح مشروع محفوظ</span></div>
+                    <div className="flex items-center gap-2"><FolderOpen size={18}/> <span>الأرشيف والمشاريع المحفوظة</span></div>
                     <button onClick={() => setShowSavedLists(false)} className="hover:bg-white/20 p-1 rounded-full transition-colors"><X size={16}/></button>
                 </div>
                 <div className="p-0 overflow-y-auto custom-scrollbar bg-gray-50">
                     {savedLists.length === 0 ? <div className="p-12 text-center text-gray-400 italic flex flex-col items-center gap-2"><FolderOpen size={32} className="opacity-20"/>لا توجد مشاريع محفوظة</div> : (
                         <div className="divide-y divide-gray-100">
                             {savedLists.map(list => (
-                                <div key={list.id} onClick={() => loadProject(list)} className="p-4 bg-white hover:bg-sap-highlight/5 cursor-pointer flex justify-between items-center group transition-all">
-                                    <div>
-                                        <div className="font-bold text-gray-800 text-sm group-hover:text-sap-primary transition-colors">{list.name}</div>
-                                        <div className="text-xs text-gray-400 font-mono mt-1 flex items-center gap-1"><Clock size={10}/> {new Date(list.date).toLocaleDateString('ar-SA')}</div>
+                                <div key={list.id} onClick={() => loadProject(list)} className="p-4 bg-white hover:bg-sap-highlight/5 cursor-pointer flex justify-between items-center gap-3 group transition-all">
+                                    <div className="min-w-0">
+                                        <div className="font-bold text-gray-800 text-sm group-hover:text-sap-primary transition-colors truncate">{list.name}</div>
+                                        <div className="text-xs text-gray-400 font-mono mt-1 flex items-center gap-1.5 tabular-nums">
+                                            <Clock size={10}/>
+                                            <span>{new Date(list.date).toLocaleDateString('ar-SA')}</span>
+                                            <span>·</span>
+                                            <span>{list.tags?.length || 0} ملصق</span>
+                                        </div>
                                     </div>
-                                    <div className="flex items-center gap-2">
-                                        <button onClick={(e) => { e.stopPropagation(); duplicateProject(list); }} className="text-gray-300 hover:text-sap-primary hover:bg-sap-highlight/10 p-2 rounded-lg transition-all opacity-0 group-hover:opacity-100" title="نسخ المشروع"><Copy size={16}/></button>
-                                        <button onClick={(e) => { e.stopPropagation(); deleteProject(list.id); }} className="text-gray-300 hover:text-red-500 hover:bg-red-50 p-2 rounded-lg transition-all opacity-0 group-hover:opacity-100"><Trash2 size={16}/></button>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={(e) => { e.stopPropagation(); openCloneProjectModal(list); }}
+                                            className="flex items-center gap-1 text-gray-600 hover:text-sap-primary hover:bg-sap-highlight/15 px-2.5 py-1.5 rounded-lg border border-gray-200 hover:border-sap-primary/30 transition-all text-xs font-bold whitespace-nowrap"
+                                            title="إنشاء نسخة جديدة باسم جديد من هذا المشروع"
+                                        >
+                                            <CopyPlus size={14}/>
+                                            <span>نسخة جديدة</span>
+                                        </button>
+                                        <button type="button" onClick={(e) => { e.stopPropagation(); deleteProject(list.id); }} className="text-gray-400 hover:text-red-500 hover:bg-red-50 p-2 rounded-lg transition-all" title="حذف المشروع"><Trash2 size={15}/></button>
                                     </div>
                                 </div>
                             ))}
