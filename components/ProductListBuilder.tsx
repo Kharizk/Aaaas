@@ -22,6 +22,7 @@ interface ProductListBuilderProps {
   products: Product[];
   setProducts?: React.Dispatch<React.SetStateAction<Product[]>>;
   units: Unit[];
+  setUnits?: React.Dispatch<React.SetStateAction<Unit[]>>;
   branches?: Branch[];
   onNewProductsAdded?: () => void;
   onOpenAuditReview?: () => void;
@@ -30,7 +31,7 @@ interface ProductListBuilderProps {
   clearInitialParams?: () => void;
 }
 
-export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products, setProducts, units, branches = [], onNewProductsAdded, onOpenAuditReview, suppressPrint = false, initialListParams, clearInitialParams }) => {
+export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products, setProducts, units, setUnits, branches = [], onNewProductsAdded, onOpenAuditReview, suppressPrint = false, initialListParams, clearInitialParams }) => {
   const { notify } = useNotification();
   const generateId = () => crypto.randomUUID();
   const defaultUnitId = useMemo(() => {
@@ -80,6 +81,33 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
   const [showNewItemsModal, setShowNewItemsModal] = useState(false);
   const [selectedPendingIds, setSelectedPendingIds] = useState<Set<string>>(new Set());
   const [tempExtractedRows, setTempExtractedRows] = useState<ListRow[]>([]);
+
+  // New Products Pricing Modal on Save
+  type SaveNewProductDraft = {
+    id: string;
+    selected: boolean;
+    code: string;
+    name: string;
+    unitId: string;
+    price: string;
+    cartonPrice: string;
+    costPrice: string;
+    stock: number;
+    expiryDate?: string;
+    sourceRowIds: string[];
+  };
+  const [saveNewProductsModal, setSaveNewProductsModal] = useState<{
+    open: boolean;
+    items: SaveNewProductDraft[];
+    preparedRows: ListRow[];
+    search: string;
+  }>({
+    open: false,
+    items: [],
+    preparedRows: [],
+    search: '',
+  });
+  const importedPricesRef = useRef<Map<string, { price?: string; cartonPrice?: string; costPrice?: string }>>(new Map());
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const excelInputRef = useRef<HTMLInputElement>(null);
@@ -257,66 +285,160 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
       }).filter(Boolean); // Remove nulls
   }, [savedLists, savedListSearch]);
 
-  const handleSave = async () => {
-    const validRows = rows.filter(r => r.name.trim());
-    if (validRows.length === 0) { notify("لا توجد بيانات صالحة للحفظ", "warning"); return; }
+  const commitSaveList = async (
+    rowsToSave: ListRow[],
+    newProductsToPersist: Product[] = []
+  ) => {
     setIsSaving(true);
     try {
-      // اكتشاف وإضافة أي منتجات جديدة مسجلة في الجرد تلقائياً إلى قاعدة البيانات
-      const knownProducts = [...products];
-      const newProductsToInsert: Product[] = [];
-      const preparedRows = validRows.map((row, idx) => {
-        const cleanCode = (row.code || '').trim();
-        const cleanName = row.name.trim();
-        const existing = knownProducts.find(p =>
-          (cleanCode && p.code && p.code.trim().toLowerCase() === cleanCode.toLowerCase()) ||
-          p.name.trim().toLowerCase() === cleanName.toLowerCase()
-        );
-        if (!existing) {
-          const finalCode = cleanCode || `INV-${Date.now().toString().slice(-6)}-${idx + 1}`;
-          const newProd: Product = {
-            id: crypto.randomUUID(),
-            code: finalCode,
-            name: cleanName,
-            unitId: row.unitId || defaultUnitId,
-            price: '0',
-            stock: row.qty !== '' && !isNaN(Number(row.qty)) ? Number(row.qty) : 0,
-            expiryDate: row.expiryDate || undefined,
-            color: '#ffffff',
-          };
-          knownProducts.push(newProd);
-          newProductsToInsert.push(newProd);
-          return { ...row, code: finalCode, unitId: row.unitId || newProd.unitId };
-        }
-        return row;
-      });
-
-      if (newProductsToInsert.length > 0) {
-        await Promise.all(newProductsToInsert.map(p => db.products.upsert(p)));
-        setProducts?.(prev => [...prev, ...newProductsToInsert]);
-        setRows(prev => {
-          const updatedMap = new Map(preparedRows.map(r => [r.id, r]));
-          return prev.map(r => updatedMap.get(r.id) || r);
-        });
+      if (newProductsToPersist.length > 0) {
+        await Promise.all(newProductsToPersist.map(p => db.products.upsert(p)));
+        setProducts?.(prev => [...prev, ...newProductsToPersist]);
         if (onNewProductsAdded) onNewProductsAdded();
       }
 
+      setRows(prev => {
+        const updatedMap = new Map(rowsToSave.map(r => [r.id, r]));
+        return prev.map(r => updatedMap.get(r.id) || r);
+      });
+
       const listId = activeListId || crypto.randomUUID();
-      await db.lists.upsert({ 
-        id: listId, 
-        name: listName || (listType === 'inventory' ? 'قائمة جرد' : 'سند استلام'), 
-        date: listDate, 
+      await db.lists.upsert({
+        id: listId,
+        name: listName || (listType === 'inventory' ? 'قائمة جرد' : 'سند استلام'),
+        date: listDate,
         type: listType,
-        rows: preparedRows 
+        rows: rowsToSave
       });
       setActiveListId(listId);
-      if (newProductsToInsert.length > 0) {
-        notify(`تم حفظ السند بنجاح وإضافة ${newProductsToInsert.length} منتج جديد تلقائياً إلى قاعدة البيانات`, 'success');
+      setSaveNewProductsModal({ open: false, items: [], preparedRows: [], search: '' });
+
+      if (newProductsToPersist.length > 0) {
+        notify(`تم حفظ السند بنجاح وإضافة ${newProductsToPersist.length} صنف جديد بأسعارها إلى قاعدة البيانات`, 'success');
       } else {
         notify("تم حفظ المستند بنجاح", "success");
       }
-    } catch (e) { notify("فشل الحفظ", "error"); }
-    finally { setIsSaving(false); }
+    } catch (e) {
+      notify("فشل الحفظ", "error");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleSave = async () => {
+    const validRows = rows.filter(r => r.name.trim());
+    if (validRows.length === 0) { notify("لا توجد بيانات صالحة للحفظ", "warning"); return; }
+
+    // اكتشاف الأصناف الجديدة غير المسجلة في قاعدة البيانات لعرض شاشة إدخال أسعارها
+    const newDrafts: SaveNewProductDraft[] = [];
+    const draftByKey = new Map<string, SaveNewProductDraft>();
+
+    const preparedRows = validRows.map((row, idx) => {
+      const cleanCode = (row.code || '').trim();
+      const cleanName = row.name.trim();
+      const normName = normalizeArabicHeader(cleanName);
+      const existing = products.find(p =>
+        (cleanCode && p.code && p.code.trim().toLowerCase() === cleanCode.toLowerCase()) ||
+        p.name.trim().toLowerCase() === cleanName.toLowerCase() ||
+        normalizeArabicHeader(p.name) === normName
+      );
+
+      if (!existing) {
+        const dedupeKey = cleanCode ? `code:${cleanCode.toLowerCase()}` : `name:${normName}`;
+        const existingDraft = draftByKey.get(dedupeKey);
+        const qtyNum = row.qty !== '' && !isNaN(Number(row.qty)) ? Number(row.qty) : 0;
+
+        if (existingDraft) {
+          existingDraft.stock += qtyNum;
+          existingDraft.sourceRowIds.push(row.id);
+          return { ...row, code: existingDraft.code, unitId: row.unitId || existingDraft.unitId };
+        }
+
+        const finalCode = cleanCode || `INV-${Date.now().toString().slice(-6)}-${idx + 1}`;
+        const cachedImportPrices =
+          (cleanCode && importedPricesRef.current.get(`code:${cleanCode.toLowerCase()}`)) ||
+          importedPricesRef.current.get(`name:${normName}`);
+
+        const draft: SaveNewProductDraft = {
+          id: crypto.randomUUID(),
+          selected: true,
+          code: finalCode,
+          name: cleanName,
+          unitId: row.unitId || defaultUnitId,
+          price: cachedImportPrices?.price || '',
+          cartonPrice: cachedImportPrices?.cartonPrice || '',
+          costPrice: cachedImportPrices?.costPrice || '',
+          stock: qtyNum,
+          expiryDate: row.expiryDate || undefined,
+          sourceRowIds: [row.id],
+        };
+        draftByKey.set(dedupeKey, draft);
+        newDrafts.push(draft);
+        return { ...row, code: finalCode, unitId: row.unitId || draft.unitId };
+      }
+      return row;
+    });
+
+    if (newDrafts.length > 0) {
+      setSaveNewProductsModal({
+        open: true,
+        items: newDrafts,
+        preparedRows,
+        search: '',
+      });
+      return;
+    }
+
+    await commitSaveList(preparedRows, []);
+  };
+
+  const handleConfirmSaveNewProducts = async (includeNewProducts: boolean) => {
+    const { items, preparedRows } = saveNewProductsModal;
+    if (!includeNewProducts) {
+      await commitSaveList(preparedRows, []);
+      return;
+    }
+
+    const rowUpdates = new Map<string, { code: string; name: string; unitId: string }>();
+    const productsToInsert: Product[] = [];
+
+    items.forEach(item => {
+      if (!item.selected) return;
+      const finalCode = item.code.trim() || `INV-${Date.now().toString().slice(-6)}`;
+      const finalName = item.name.trim() || 'صنف جديد';
+      const parsedPrice = item.price.trim() !== '' && !isNaN(Number(item.price)) ? String(Number(item.price)) : '0';
+      const parsedCartonPrice = item.cartonPrice.trim() !== '' && !isNaN(Number(item.cartonPrice)) ? String(Number(item.cartonPrice)) : undefined;
+      const parsedCostPrice = item.costPrice.trim() !== '' && !isNaN(Number(item.costPrice)) ? String(Number(item.costPrice)) : undefined;
+
+      productsToInsert.push({
+        id: item.id,
+        code: finalCode,
+        name: finalName,
+        unitId: item.unitId || defaultUnitId,
+        price: parsedPrice,
+        ...(parsedCartonPrice ? { cartonPrice: parsedCartonPrice } : {}),
+        ...(parsedCostPrice ? { costPrice: parsedCostPrice } : {}),
+        stock: item.stock,
+        expiryDate: item.expiryDate || undefined,
+        color: '#ffffff',
+      });
+
+      item.sourceRowIds.forEach(rowId => {
+        rowUpdates.set(rowId, {
+          code: finalCode,
+          name: finalName,
+          unitId: item.unitId || defaultUnitId,
+        });
+      });
+    });
+
+    const syncedRows = preparedRows.map(r => {
+      const upd = rowUpdates.get(r.id);
+      if (!upd) return r;
+      return { ...r, code: upd.code, name: upd.name, unitId: upd.unitId };
+    });
+
+    await commitSaveList(syncedRows, productsToInsert);
   };
 
   // ... (Keep existing Excel and AI functions as is) ...
@@ -335,9 +457,81 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
               return;
           }
 
-          setScanStep('معالجة الصفوف...');
+          setScanStep('معالجة الصفوف والوحدات...');
           
-          await new Promise(resolve => setTimeout(resolve, 500));
+          await new Promise(resolve => setTimeout(resolve, 350));
+
+          const workingUnits: Unit[] = [...units];
+          const newlyCreatedUnits: Unit[] = [];
+
+          const isCartonText = (norm: string) =>
+            ['كرتون', 'كارتون', 'كرتونه', 'كراتين', 'ctn', 'carton', 'cartons', 'box', 'case', 'cs'].some(
+              k => norm === k || norm.startsWith(`${k} `) || norm.includes('كرتون') || norm.includes('كارتون')
+            );
+          const isPieceHabbaText = (norm: string) =>
+            ['حبه', 'حبات', 'حبايه', 'pcs', 'pc', 'piece', 'pieces', 'ea', 'each', 'single', 'فردي'].some(
+              k => norm === k || norm.startsWith(`${k} `)
+            );
+          const isPieceQitaText = (norm: string) =>
+            ['قطعه', 'قطع'].some(k => norm === k || norm.startsWith(`${k} `));
+
+          const resolveOrCreateUnitId = (rawUnitText: string): string | null => {
+            const cleaned = String(rawUnitText || '').trim();
+            if (!cleaned) return null;
+            const norm = normalizeArabicHeader(cleaned);
+            if (!norm) return null;
+
+            // 1. Exact normalized match with existing/created units
+            const exact = workingUnits.find(u => normalizeArabicHeader(u.name) === norm);
+            if (exact) return exact.id;
+
+            // 2. Canonical carton match (e.g. كرتون / كارتون / CTN / Carton)
+            if (isCartonText(norm)) {
+              const existingCarton = workingUnits.find(u => isCartonText(normalizeArabicHeader(u.name)));
+              if (existingCarton) return existingCarton.id;
+              const newUnit: Unit = { id: crypto.randomUUID(), name: 'كرتون' };
+              workingUnits.push(newUnit);
+              newlyCreatedUnits.push(newUnit);
+              return newUnit.id;
+            }
+
+            // 3. Canonical habba match (حبة / حبه / PCS) -> preserve as "حبة"
+            if (isPieceHabbaText(norm)) {
+              const existingHabba = workingUnits.find(u => {
+                const un = normalizeArabicHeader(u.name);
+                return un === 'حبه' || un === 'حبات';
+              });
+              if (existingHabba) return existingHabba.id;
+              const newUnit: Unit = { id: crypto.randomUUID(), name: 'حبة' };
+              workingUnits.push(newUnit);
+              newlyCreatedUnits.push(newUnit);
+              return newUnit.id;
+            }
+
+            // 4. Canonical qita match (قطعة / قطعه)
+            if (isPieceQitaText(norm)) {
+              const existingQita = workingUnits.find(u => isPieceQitaText(normalizeArabicHeader(u.name)));
+              if (existingQita) return existingQita.id;
+              const newUnit: Unit = { id: crypto.randomUUID(), name: 'قطعة' };
+              workingUnits.push(newUnit);
+              newlyCreatedUnits.push(newUnit);
+              return newUnit.id;
+            }
+
+            // 5. Partial match only when reasonably specific, else create the exact unit from Excel
+            const partial = workingUnits.find(u => {
+              const un = normalizeArabicHeader(u.name);
+              return un && (un === norm || (norm.length >= 3 && un.includes(norm)));
+            });
+            if (partial) return partial.id;
+
+            const customUnit: Unit = { id: crypto.randomUUID(), name: cleaned };
+            workingUnits.push(customUnit);
+            newlyCreatedUnits.push(customUnit);
+            return customUnit.id;
+          };
+
+          let importedWithUnit = 0;
 
           const newRows: ListRow[] = rawData.map(item => {
               const findVal = (keys: string[], excludeKeys: string[] = []) => {
@@ -366,10 +560,15 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
               const code = rawCode ? String(rawCode).trim() : '';
               
               const name = findVal(['اسم الصنف', 'اسم المنتج', 'اسم', 'صنف', 'منتج', 'البيان', 'name', 'item', 'product']) || '';
-              const cartonQty = findVal(['كمية الكرتون', 'عدد الكراتين', 'كراتين', 'كرتون', 'carton qty', 'carton quantity', 'cartons']) || '';
+              const cartonQty = findVal(['كمية الكرتون', 'عدد الكراتين', 'كراتين', 'كرتون', 'carton qty', 'carton quantity', 'cartons'], ['وحدة', 'وحده', 'unit', 'سعر', 'price']) || '';
               const qty = findVal(['الكمية', 'كمية', 'العدد', 'عدد', 'رصيد', 'qty', 'quantity'], ['كرتون', 'كراتين', 'carton']) || '';
-              const unitRaw = String(findVal(['الوحدة', 'وحدة', 'عبوة', 'unit']) || '').trim();
+              const unitRaw = String(findVal(['وحدة القياس', 'وحدة الصنف', 'نوع الوحدة', 'الوحدة', 'وحدة', 'العبوة', 'عبوة', 'التعبئة', 'unit name', 'unit', 'uom', 'packing', 'pack']) || '').trim();
               const noteRaw = findVal(['ملاحظات', 'ملاحظة', 'note', 'notes', 'remarks']) || '';
+
+              // Capture optional prices from Excel if present so they prefill in the New Products Pricing Modal on save
+              const rawPrice = findVal(['سعر البيع', 'سعر الحبة', 'سعر القطعة', 'السعر', 'سعر', 'price', 'selling price'], ['كرتون', 'تكلفة', 'شراء', 'cost', 'carton']);
+              const rawCartonPrice = findVal(['سعر الكرتون', 'سعر الجملة', 'carton price', 'box price']);
+              const rawCostPrice = findVal(['سعر التكلفة', 'التكلفة', 'سعر الشراء', 'cost price', 'cost']);
 
               // Prioritize explicit expiry columns first, then generic date (excluding production/inventory dates)
               const rawExpiry =
@@ -391,30 +590,40 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                   ]) ||
                   findVal(['تاريخ', 'date'], ['انتاج', 'تصنيع', 'جرد', 'فاتورة', 'production', 'mfg', 'created']);
 
-              const parsedExpiryDate = normalizeExcelDateToIso(rawExpiry);
+              const parsedExpiryDate = normalizeExcelDateToIso(rawExpiry, { forceFirstOfMonth: true });
 
-              const matchedUnit =
-                  units.find(
-                      u =>
-                          normalizeArabicHeader(u.name) === normalizeArabicHeader(unitRaw) ||
-                          (unitRaw && normalizeArabicHeader(u.name).includes(normalizeArabicHeader(unitRaw)))
-                  )?.id || defaultUnitId;
+              const importedUnitId = resolveOrCreateUnitId(unitRaw);
+              if (importedUnitId) importedWithUnit += 1;
 
-              let finalName = name;
-              let finalUnit = matchedUnit;
+              let finalName = name ? String(name).trim() : '';
+              let finalUnit = importedUnitId || defaultUnitId;
               
-              if (code) {
-                  const existingProduct = products.find(p => p.code === code);
-                  if (existingProduct) {
-                      finalName = existingProduct.name;
+              const existingProduct = products.find(p =>
+                (code && p.code && p.code.trim().toLowerCase() === code.toLowerCase()) ||
+                (finalName && normalizeArabicHeader(p.name) === normalizeArabicHeader(finalName))
+              );
+              if (existingProduct) {
+                  if (!finalName) finalName = existingProduct.name;
+                  // Keep the Excel unit as-is if specified; only fall back to product's saved unit when Excel unit is blank
+                  if (!importedUnitId && existingProduct.unitId) {
                       finalUnit = existingProduct.unitId;
                   }
+              }
+
+              if (rawPrice !== '' || rawCartonPrice !== '' || rawCostPrice !== '') {
+                  const priceEntry = {
+                      price: rawPrice !== '' && !isNaN(Number(rawPrice)) ? String(Number(rawPrice)) : undefined,
+                      cartonPrice: rawCartonPrice !== '' && !isNaN(Number(rawCartonPrice)) ? String(Number(rawCartonPrice)) : undefined,
+                      costPrice: rawCostPrice !== '' && !isNaN(Number(rawCostPrice)) ? String(Number(rawCostPrice)) : undefined,
+                  };
+                  if (code) importedPricesRef.current.set(`code:${code.toLowerCase()}`, priceEntry);
+                  if (finalName) importedPricesRef.current.set(`name:${normalizeArabicHeader(finalName)}`, priceEntry);
               }
 
               return {
                   id: generateId(),
                   code: code,
-                  name: finalName ? String(finalName).trim() : 'صنف غير معروف',
+                  name: finalName || 'صنف غير معروف',
                   unitId: finalUnit,
                   qty: qty !== '' && !isNaN(Number(qty)) ? Number(qty) : '',
                   cartonQty: cartonQty !== '' && !isNaN(Number(cartonQty)) ? Number(cartonQty) : '',
@@ -424,9 +633,22 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
               };
           });
 
+          if (newlyCreatedUnits.length > 0) {
+              await Promise.all(newlyCreatedUnits.map(u => db.units.upsert(u)));
+              setUnits?.(prev => {
+                  const existingIds = new Set(prev.map(u => u.id));
+                  const toAdd = newlyCreatedUnits.filter(u => !existingIds.has(u.id));
+                  return toAdd.length > 0 ? [...prev, ...toAdd] : prev;
+              });
+          }
+
           const importedWithExpiry = newRows.filter(r => Boolean(r.expiryDate)).length;
-          if (importedWithExpiry > 0 && !visibleColumns.expiry) {
-              setVisibleColumns(prev => ({ ...prev, expiry: true }));
+          if ((importedWithExpiry > 0 && !visibleColumns.expiry) || (importedWithUnit > 0 && !visibleColumns.unit)) {
+              setVisibleColumns(prev => ({
+                  ...prev,
+                  ...(importedWithExpiry > 0 ? { expiry: true } : {}),
+                  ...(importedWithUnit > 0 ? { unit: true } : {}),
+              }));
           }
 
           setRows(prev => {
@@ -435,8 +657,8 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
           });
           notify(
               importedWithExpiry > 0
-                  ? `تم استيراد ${newRows.length} صنف بنجاح (منها ${importedWithExpiry} بتاريخ صلاحية).`
-                  : `تم استيراد ${newRows.length} صنف بنجاح.`,
+                  ? `تم استيراد ${newRows.length} صنف بنجاح (منها ${importedWithExpiry} بتاريخ صلاحية${newlyCreatedUnits.length > 0 ? `، وتم إضافة ${newlyCreatedUnits.length} وحدة جديدة` : ''}).`
+                  : `تم استيراد ${newRows.length} صنف بنجاح${newlyCreatedUnits.length > 0 ? ` (وتم إضافة ${newlyCreatedUnits.length} وحدة جديدة)` : ''}.`,
               "success"
           );
 
@@ -570,7 +792,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                             unitId: finalUnitId,
                             qty: (item.qty !== undefined && item.qty !== null && item.qty !== '' && !isNaN(Number(item.qty))) ? Number(item.qty) : '',
                             cartonQty: (item.cartonQty !== undefined && item.cartonQty !== null && item.cartonQty !== '' && !isNaN(Number(item.cartonQty))) ? Number(item.cartonQty) : '',
-                            expiryDate: item.expiryDate || '',
+                            expiryDate: normalizeExcelDateToIso(item.expiryDate, { forceFirstOfMonth: true }),
                             note: '',
                             isDismissed: false
                         };
@@ -1909,6 +2131,272 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                       </button>
                   </div>
               </form>
+          </div>,
+          document.body
+      )}
+
+      {/* Save New Products Pricing Modal */}
+      {saveNewProductsModal.open && typeof document !== 'undefined' && createPortal(
+          <div className="fixed inset-0 z-[1150] bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+              <div
+                className="bg-white w-full max-w-4xl max-h-[90vh] rounded-3xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col animate-in fade-in zoom-in duration-150"
+                dir="rtl"
+              >
+                  <div className="px-6 py-4 bg-gradient-to-l from-emerald-600 to-teal-700 text-white flex items-center justify-between shrink-0">
+                      <div className="flex items-center gap-3">
+                          <div className="p-2.5 bg-white/15 rounded-2xl">
+                              <Tag size={22} />
+                          </div>
+                          <div>
+                              <h3 className="font-black text-base sm:text-lg">
+                                  أصناف جديدة غير مسجلة ({saveNewProductsModal.items.length})
+                              </h3>
+                              <p className="text-[11px] sm:text-xs text-emerald-100 font-semibold">
+                                  أضف أسعار البيع للأصناف الجديدة ليتم حفظها في قاعدة البيانات وحفظ الجرد معاً
+                              </p>
+                          </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSaveNewProductsModal({ open: false, items: [], preparedRows: [], search: '' })}
+                        className="p-2 rounded-full hover:bg-white/15 transition-colors"
+                      >
+                          <X size={20} />
+                      </button>
+                  </div>
+
+                  {/* Toolbar inside modal */}
+                  <div className="px-6 py-3 bg-gray-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                      <div className="flex items-center gap-4">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const allSelected = saveNewProductsModal.items.every(i => i.selected);
+                              setSaveNewProductsModal(prev => ({
+                                ...prev,
+                                items: prev.items.map(i => ({ ...i, selected: !allSelected }))
+                              }));
+                            }}
+                            className="text-xs font-black text-emerald-700 hover:text-emerald-900 flex items-center gap-1.5"
+                          >
+                              {saveNewProductsModal.items.every(i => i.selected) ? <CheckSquare size={16} /> : <Square size={16} />}
+                              <span>تحديد الكل</span>
+                          </button>
+                          <span className="text-xs font-bold text-gray-500">
+                              المحدد: <strong className="text-gray-800">{saveNewProductsModal.items.filter(i => i.selected).length}</strong> / {saveNewProductsModal.items.length}
+                          </span>
+                          <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-lg">
+                              المُسعّر: {saveNewProductsModal.items.filter(i => i.selected && Number(i.price) > 0).length}
+                          </span>
+                      </div>
+                      {saveNewProductsModal.items.length > 4 && (
+                          <div className="relative w-full sm:w-64">
+                              <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                              <input
+                                type="text"
+                                value={saveNewProductsModal.search}
+                                onChange={e => setSaveNewProductsModal(prev => ({ ...prev, search: e.target.value }))}
+                                placeholder="بحث بالاسم أو الكود..."
+                                className="w-full bg-white border border-gray-200 rounded-xl py-1.5 pr-9 pl-3 text-xs font-bold outline-none focus:border-emerald-600"
+                              />
+                          </div>
+                      )}
+                  </div>
+
+                  {/* Table of New Products with Editable Prices */}
+                  <div className="flex-1 overflow-y-auto custom-scrollbar">
+                      <table className="w-full text-right border-collapse">
+                          <thead className="bg-gray-100/90 sticky top-0 z-10 text-[11px] font-black text-gray-600 border-b border-gray-200">
+                              <tr>
+                                  <th className="py-2.5 px-3 w-10 text-center">#</th>
+                                  <th className="py-2.5 px-3 w-32">الكود</th>
+                                  <th className="py-2.5 px-3">اسم الصنف</th>
+                                  <th className="py-2.5 px-3 w-28">الوحدة</th>
+                                  <th className="py-2.5 px-3 w-28 text-emerald-800">سعر البيع *</th>
+                                  <th className="py-2.5 px-3 w-28">سعر الكرتون</th>
+                                  <th className="py-2.5 px-3 w-24">التكلفة</th>
+                              </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-100 text-xs">
+                              {saveNewProductsModal.items
+                                  .map((item, originalIndex) => ({ item, originalIndex }))
+                                  .filter(({ item }) => {
+                                      const q = saveNewProductsModal.search.trim().toLowerCase();
+                                      if (!q) return true;
+                                      return item.name.toLowerCase().includes(q) || item.code.toLowerCase().includes(q);
+                                  })
+                                  .map(({ item, originalIndex }, visibleIdx, filteredArr) => (
+                                      <tr
+                                        key={item.id}
+                                        className={`transition-colors ${item.selected ? 'bg-white hover:bg-emerald-50/30' : 'bg-gray-50/80 opacity-55'}`}
+                                      >
+                                          <td className="py-2.5 px-3 text-center">
+                                              <input
+                                                type="checkbox"
+                                                checked={item.selected}
+                                                onChange={() => {
+                                                  setSaveNewProductsModal(prev => ({
+                                                    ...prev,
+                                                    items: prev.items.map((it, idx) => idx === originalIndex ? { ...it, selected: !it.selected } : it)
+                                                  }));
+                                                }}
+                                                className="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
+                                              />
+                                          </td>
+                                          <td className="py-2 px-2">
+                                              <input
+                                                type="text"
+                                                value={item.code}
+                                                onChange={e => {
+                                                  const val = e.target.value;
+                                                  setSaveNewProductsModal(prev => ({
+                                                    ...prev,
+                                                    items: prev.items.map((it, idx) => idx === originalIndex ? { ...it, code: val } : it)
+                                                  }));
+                                                }}
+                                                className="w-full px-2 py-1.5 bg-gray-50 border border-gray-200 rounded-lg font-mono text-[11px] font-bold focus:bg-white focus:border-emerald-600 outline-none"
+                                              />
+                                          </td>
+                                          <td className="py-2 px-2">
+                                              <input
+                                                type="text"
+                                                value={item.name}
+                                                onChange={e => {
+                                                  const val = e.target.value;
+                                                  setSaveNewProductsModal(prev => ({
+                                                    ...prev,
+                                                    items: prev.items.map((it, idx) => idx === originalIndex ? { ...it, name: val } : it)
+                                                  }));
+                                                }}
+                                                className="w-full px-2.5 py-1.5 bg-gray-50 border border-gray-200 rounded-lg text-xs font-bold text-gray-800 focus:bg-white focus:border-emerald-600 outline-none"
+                                              />
+                                              {(item.expiryDate || item.stock > 0) && (
+                                                  <div className="flex items-center gap-2 mt-1 text-[10px] text-gray-400 font-semibold px-1">
+                                                      {item.stock > 0 && <span>الكمية: {item.stock}</span>}
+                                                      {item.expiryDate && <span className="font-mono">الصلاحية: {item.expiryDate}</span>}
+                                                  </div>
+                                              )}
+                                          </td>
+                                          <td className="py-2 px-2">
+                                              <select
+                                                value={item.unitId}
+                                                onChange={e => {
+                                                  const val = e.target.value;
+                                                  setSaveNewProductsModal(prev => ({
+                                                    ...prev,
+                                                    items: prev.items.map((it, idx) => idx === originalIndex ? { ...it, unitId: val } : it)
+                                                  }));
+                                                }}
+                                                className="w-full px-2 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-bold focus:border-emerald-600 outline-none"
+                                              >
+                                                  {units.map(u => (
+                                                      <option key={u.id} value={u.id}>{u.name}</option>
+                                                  ))}
+                                              </select>
+                                          </td>
+                                          <td className="py-2 px-2">
+                                              <input
+                                                id={`save-new-price-${visibleIdx}`}
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                value={item.price}
+                                                autoFocus={visibleIdx === 0}
+                                                placeholder="0.00"
+                                                onChange={e => {
+                                                  const val = e.target.value;
+                                                  setSaveNewProductsModal(prev => ({
+                                                    ...prev,
+                                                    items: prev.items.map((it, idx) => idx === originalIndex ? { ...it, price: val } : it)
+                                                  }));
+                                                }}
+                                                onKeyDown={e => {
+                                                  if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    const nextInput = document.getElementById(`save-new-price-${visibleIdx + 1}`);
+                                                    if (nextInput) {
+                                                      nextInput.focus();
+                                                      (nextInput as HTMLInputElement).select?.();
+                                                    } else if (visibleIdx === filteredArr.length - 1) {
+                                                      handleConfirmSaveNewProducts(true);
+                                                    }
+                                                  }
+                                                }}
+                                                className="w-full px-2.5 py-1.5 bg-emerald-50/60 border border-emerald-300 rounded-lg font-mono text-xs font-black text-emerald-900 focus:bg-white focus:border-emerald-600 outline-none text-center"
+                                              />
+                                          </td>
+                                          <td className="py-2 px-2">
+                                              <input
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                value={item.cartonPrice}
+                                                placeholder="اختياري"
+                                                onChange={e => {
+                                                  const val = e.target.value;
+                                                  setSaveNewProductsModal(prev => ({
+                                                    ...prev,
+                                                    items: prev.items.map((it, idx) => idx === originalIndex ? { ...it, cartonPrice: val } : it)
+                                                  }));
+                                                }}
+                                                className="w-full px-2 py-1.5 bg-white border border-gray-200 rounded-lg font-mono text-xs font-bold text-gray-700 focus:border-emerald-600 outline-none text-center"
+                                              />
+                                          </td>
+                                          <td className="py-2 px-2">
+                                              <input
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                value={item.costPrice}
+                                                placeholder="اختياري"
+                                                onChange={e => {
+                                                  const val = e.target.value;
+                                                  setSaveNewProductsModal(prev => ({
+                                                    ...prev,
+                                                    items: prev.items.map((it, idx) => idx === originalIndex ? { ...it, costPrice: val } : it)
+                                                  }));
+                                                }}
+                                                className="w-full px-2 py-1.5 bg-white border border-gray-200 rounded-lg font-mono text-xs font-bold text-gray-700 focus:border-emerald-600 outline-none text-center"
+                                              />
+                                          </td>
+                                      </tr>
+                                  ))}
+                          </tbody>
+                      </table>
+                  </div>
+
+                  {/* Footer Actions */}
+                  <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => handleConfirmSaveNewProducts(false)}
+                        className="px-4 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-700 hover:bg-gray-100 text-xs font-bold transition-colors disabled:opacity-50"
+                      >
+                          حفظ السند فقط (بدون إضافة الأصناف للقاعدة)
+                      </button>
+
+                      <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={isSaving}
+                            onClick={() => setSaveNewProductsModal({ open: false, items: [], preparedRows: [], search: '' })}
+                            className="px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-gray-600 hover:bg-gray-100 text-xs font-bold transition-colors"
+                          >
+                              إلغاء
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSaving}
+                            onClick={() => handleConfirmSaveNewProducts(true)}
+                            className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-2 shadow-md transition-all disabled:opacity-50"
+                          >
+                              {isSaving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+                              <span>حفظ الأصناف ({saveNewProductsModal.items.filter(i => i.selected).length}) والسند</span>
+                          </button>
+                      </div>
+                  </div>
+              </div>
           </div>,
           document.body
       )}

@@ -92,12 +92,47 @@ const formatYmd = (year: number, month: number, day: number): string => {
   return `${year}-${pad2(month)}-${pad2(day)}`;
 };
 
-export const normalizeExcelDateToIso = (rawVal: unknown): string => {
+const MONTH_NAME_MAP: Record<string, number> = {
+  jan: 1, january: 1, 'يناير': 1, 'كانون الثاني': 1,
+  feb: 2, february: 2, 'فبراير': 2, 'شباط': 2,
+  mar: 3, march: 3, 'مارس': 3, 'اذار': 3,
+  apr: 4, april: 4, 'ابريل': 4, 'نيسان': 4,
+  may: 5, 'مايو': 5, 'ايار': 5,
+  jun: 6, june: 6, 'يونيو': 6, 'حزيران': 6,
+  jul: 7, july: 7, 'يوليو': 7, 'تموز': 7,
+  aug: 8, august: 8, 'اغسطس': 8, 'اب': 8,
+  sep: 9, sept: 9, september: 9, 'سبتمبر': 9, 'ايلول': 9,
+  oct: 10, october: 10, 'اكتوبر': 10, 'تشرين الاول': 10,
+  nov: 11, november: 11, 'نوفمبر': 11, 'تشرين الثاني': 11,
+  dec: 12, december: 12, 'ديسمبر': 12, 'كانون الاول': 12,
+};
+
+export interface NormalizeExcelDateOptions {
+  /** Force every parsed date to the 1st day of its month (YYYY-MM-01) */
+  forceFirstOfMonth?: boolean;
+}
+
+const finalizeYmd = (
+  year: number,
+  month: number,
+  day: number,
+  forceFirstOfMonth?: boolean
+): string => {
+  const valid = formatYmd(year, month, day);
+  if (!valid) return '';
+  return forceFirstOfMonth ? formatYmd(year, month, 1) : valid;
+};
+
+export const normalizeExcelDateToIso = (
+  rawVal: unknown,
+  options?: NormalizeExcelDateOptions
+): string => {
+  const forceFirst = Boolean(options?.forceFirstOfMonth);
   if (rawVal === null || rawVal === undefined || rawVal === '') return '';
 
   // 1. JS Date instance
   if (rawVal instanceof Date && !Number.isNaN(rawVal.getTime())) {
-    return formatYmd(rawVal.getFullYear(), rawVal.getMonth() + 1, rawVal.getDate());
+    return finalizeYmd(rawVal.getFullYear(), rawVal.getMonth() + 1, rawVal.getDate(), forceFirst);
   }
 
   // 2. Excel serial date number (e.g. 46387 -> 2026-12-31)
@@ -105,7 +140,7 @@ export const normalizeExcelDateToIso = (rawVal: unknown): string => {
     if (rawVal >= 1 && rawVal <= 2958465) {
       const parsed = XLSX.SSF.parse_date_code(rawVal);
       if (parsed && parsed.y && parsed.m && parsed.d) {
-        return formatYmd(parsed.y, parsed.m, parsed.d);
+        return finalizeYmd(parsed.y, parsed.m, parsed.d, forceFirst);
       }
     }
     return '';
@@ -120,18 +155,33 @@ export const normalizeExcelDateToIso = (rawVal: unknown): string => {
     if (num >= 20000 && num <= 80000) {
       const parsed = XLSX.SSF.parse_date_code(num);
       if (parsed && parsed.y && parsed.m && parsed.d) {
-        return formatYmd(parsed.y, parsed.m, parsed.d);
+        return finalizeYmd(parsed.y, parsed.m, parsed.d, forceFirst);
       }
     }
   }
 
-  // Strip time portion if separated by T or space after a date token
-  const datePart = str.split(/[T\s]+/)[0];
+  // 3b. ISO timestamp with explicit timezone offset and non-midnight time (e.g. local midnight shifted into previous UTC day)
+  const isoTzMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i);
+  if (isoTzMatch) {
+    const hh = Number(isoTzMatch[4]);
+    const mm = Number(isoTzMatch[5]);
+    if (hh !== 0 || mm !== 0) {
+      const localDt = new Date(str);
+      if (!Number.isNaN(localDt.getTime())) {
+        return finalizeYmd(localDt.getFullYear(), localDt.getMonth() + 1, localDt.getDate(), forceFirst);
+      }
+    }
+    return finalizeYmd(Number(isoTzMatch[1]), Number(isoTzMatch[2]), Number(isoTzMatch[3]), forceFirst);
+  }
+
+  // Normalize spaces around separators like "05 / 2026" -> "05/2026" before splitting off time
+  const compactSepStr = str.replace(/\s*([-/.])\s*/g, '$1');
+  const datePart = compactSepStr.split(/[T\s]+/)[0];
 
   // 4. YYYY-MM-DD, YYYY/MM/DD, YYYY.MM.DD (supports single-digit month/day)
   const ymdMatch = datePart.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
   if (ymdMatch) {
-    return formatYmd(Number(ymdMatch[1]), Number(ymdMatch[2]), Number(ymdMatch[3]));
+    return finalizeYmd(Number(ymdMatch[1]), Number(ymdMatch[2]), Number(ymdMatch[3]), forceFirst);
   }
 
   // 5. DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY (or MM/DD/YYYY when second part > 12)
@@ -143,13 +193,13 @@ export const normalizeExcelDateToIso = (rawVal: unknown): string => {
     if (year < 100) year += 2000;
 
     if (p1 > 12 && p2 <= 12) {
-      return formatYmd(year, p2, p1);
+      return finalizeYmd(year, p2, p1, forceFirst);
     }
     if (p2 > 12 && p1 <= 12) {
-      return formatYmd(year, p1, p2);
+      return finalizeYmd(year, p1, p2, forceFirst);
     }
     // Default to DD/MM/YYYY (standard in Arabic/international spreadsheets)
-    return formatYmd(year, p2, p1);
+    return finalizeYmd(year, p2, p1, forceFirst);
   }
 
   // 6. Month/Year only (MM/YYYY, YYYY/MM, or MM/YY) -> first day of that month (01)
@@ -178,19 +228,41 @@ export const normalizeExcelDateToIso = (rawVal: unknown): string => {
     }
   }
 
+  // 6b. Named month + year (e.g. "May-26", "May 2026", "26-May", "مايو 2026")
+  const normText = normalizeArabicHeader(str).replace(/[-/.]+/g, ' ').trim();
+  const namedMonthFirst = normText.match(/^([a-z\u0600-\u06FF\s]+?)\s+(\d{2}|\d{4})$/);
+  if (namedMonthFirst) {
+    const month = MONTH_NAME_MAP[namedMonthFirst[1].trim()];
+    if (month) {
+      let year = Number(namedMonthFirst[2]);
+      if (year < 100) year += 2000;
+      return formatYmd(year, month, 1);
+    }
+  }
+  const namedYearFirst = normText.match(/^(\d{2}|\d{4})\s+([a-z\u0600-\u06FF\s]+)$/);
+  if (namedYearFirst) {
+    const month = MONTH_NAME_MAP[namedYearFirst[2].trim()];
+    if (month) {
+      let year = Number(namedYearFirst[1]);
+      if (year < 100) year += 2000;
+      return formatYmd(year, month, 1);
+    }
+  }
+
   // 7. Compact YYYYMMDD (e.g. 20261231)
   const compactMatch = datePart.match(/^(\d{4})(\d{2})(\d{2})$/);
   if (compactMatch) {
-    return formatYmd(Number(compactMatch[1]), Number(compactMatch[2]), Number(compactMatch[3]));
+    return finalizeYmd(Number(compactMatch[1]), Number(compactMatch[2]), Number(compactMatch[3]), forceFirst);
   }
 
   // 8. Fallback natural date string (e.g. "31 Dec 2026", "Dec 31, 2026")
   const fallbackDate = new Date(str);
   if (!Number.isNaN(fallbackDate.getTime())) {
-    return formatYmd(
+    return finalizeYmd(
       fallbackDate.getFullYear(),
       fallbackDate.getMonth() + 1,
-      fallbackDate.getDate()
+      fallbackDate.getDate(),
+      forceFirst
     );
   }
 

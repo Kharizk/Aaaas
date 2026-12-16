@@ -252,7 +252,7 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products, setPro
                   return undefined;
               };
               const rawExp = findByKey(['تاريخ الصلاحية', 'تاريخ الانتهاء', 'الصلاحية', 'صلاحية', 'expiry', 'exp']);
-              const parsedExp = normalizeExcelDateToIso(rawExp);
+              const parsedExp = normalizeExcelDateToIso(rawExp, { forceFirstOfMonth: true });
               return {
                   id: crypto.randomUUID(),
                   name: row['Name'] || row['name'] || row['الاسم'] || findByKey(['اسم المنتج', 'اسم الصنف', 'الاسم', 'name']),

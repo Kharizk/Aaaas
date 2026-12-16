@@ -1312,6 +1312,7 @@ const AppContent: React.FC = () => {
             products={products}
             setProducts={setProducts}
             units={units}
+            setUnits={setUnits}
             branches={currentUser.role === 'admin' ? branches : branches.filter(b => b.id === currentUser.branchId)}
             onNewProductsAdded={fetchData}
             onOpenAuditReview={() => handleOpenApp('inventory_audit')}
