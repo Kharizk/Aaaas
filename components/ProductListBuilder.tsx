@@ -120,6 +120,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
   
   // Highlighting State
   const [highlightedRowId, setHighlightedRowId] = useState<string | null>(null);
+  const [activeRowId, setActiveRowId] = useState<string | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<{isOpen: boolean, message: string, onConfirm: () => void} | null>(null);
   const [customColumnInput, setCustomColumnInput] = useState('');
   const [quickAddProductModal, setQuickAddProductModal] = useState<{
@@ -1024,14 +1025,75 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
       }
   };
 
+  const navigateRowVertical = (
+    e: React.KeyboardEvent,
+    currentRowId: string,
+    fieldPrefix: string,
+    direction: 'up' | 'down'
+  ) => {
+    e.preventDefault();
+    const currIdx = rows.findIndex(r => r.id === currentRowId);
+    if (currIdx === -1) return;
+
+    const focusTarget = (targetRowId: string) => {
+      setActiveRowId(targetRowId);
+      const targetEl = document.getElementById(`${fieldPrefix}-${targetRowId}`) as HTMLInputElement | null;
+      if (targetEl) {
+        targetEl.focus();
+        targetEl.select?.();
+        const rowEl = document.getElementById(`row-${targetRowId}`);
+        rowEl?.scrollIntoView({ block: 'nearest' });
+      }
+    };
+
+    if (direction === 'up') {
+      if (currIdx > 0) {
+        focusTarget(rows[currIdx - 1].id);
+      }
+      return;
+    }
+
+    if (currIdx < rows.length - 1) {
+      focusTarget(rows[currIdx + 1].id);
+    } else {
+      const currentRow = rows[currIdx];
+      if (currentRow && (currentRow.name.trim() !== '' || currentRow.code.trim() !== '' || currentRow.qty !== '')) {
+        const newRow = createEmptyRow();
+        setRows(prev => [...prev, newRow]);
+        setTimeout(() => focusTarget(newRow.id), 40);
+      }
+    }
+  };
+
+  const handleQtyKeyDown = (
+    e: React.KeyboardEvent,
+    rowId: string,
+    field: 'qty' | 'cartonQty'
+  ) => {
+    if (e.key === 'ArrowDown') {
+      navigateRowVertical(e, rowId, field, 'down');
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      navigateRowVertical(e, rowId, field, 'up');
+      return;
+    }
+    if (e.key === 'Enter') {
+      focusNextField(e, rowId, field);
+    }
+  };
+
   const handleSearchKeyDown = (e: React.KeyboardEvent, rowId: string, field: 'name' | 'code') => {
-      if (filteredProducts.length > 0 && activeSearch?.rowId === rowId) {
+      const hasOpenDropdown = activeSearch?.rowId === rowId && activeSearch.field === field && searchTerm.trim() !== '';
+      if (hasOpenDropdown && filteredProducts.length > 0) {
           if (e.key === 'ArrowDown') { e.preventDefault(); setSelectedIndex(prev => (prev < filteredProducts.length - 1 ? prev + 1 : prev)); return; }
           if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedIndex(prev => (prev > 0 ? prev - 1 : 0)); return; }
           if (e.key === 'Enter') { e.preventDefault(); const selected = filteredProducts[selectedIndex]; if (selected) selectProductForRow(rowId, selected); return; }
           if (e.key === 'Escape') { setActiveSearch(null); return; }
       }
       if (e.key === 'Escape') { setActiveSearch(null); return; }
+      if (!hasOpenDropdown && e.key === 'ArrowDown') { navigateRowVertical(e, rowId, field, 'down'); return; }
+      if (!hasOpenDropdown && e.key === 'ArrowUp') { navigateRowVertical(e, rowId, field, 'up'); return; }
       if (e.key === 'Enter') focusNextField(e, rowId, field);
   };
 
@@ -1480,13 +1542,28 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 bg-white">
-              {rows.map((row, idx) => (
+              {rows.map((row, idx) => {
+                const isSelectedRow = activeRowId === row.id;
+                const isHighlightedRow = highlightedRowId === row.id;
+                return (
                 <tr 
                   id={`row-${row.id}`}
                   key={row.id} 
-                  className={`group transition-all duration-300 hover:bg-sap-primary/5 ${highlightedRowId === row.id ? 'bg-yellow-50 shadow-inner' : ''}`}
+                  onClick={() => setActiveRowId(row.id)}
+                  onFocusCapture={() => setActiveRowId(row.id)}
+                  className={`group transition-colors duration-150 ${
+                    isSelectedRow
+                      ? 'bg-sap-primary/12 ring-1 ring-inset ring-sap-primary/35 shadow-xs'
+                      : isHighlightedRow
+                      ? 'bg-yellow-50 shadow-inner'
+                      : 'hover:bg-sap-primary/5'
+                  }`}
                 >
-                  <td className="p-4 text-center text-gray-400 font-mono font-bold text-xs">{idx + 1}</td>
+                  <td className={`p-4 text-center font-mono font-bold text-xs transition-colors ${
+                    isSelectedRow
+                      ? 'bg-sap-primary text-white border-r-4 border-sap-primary-hover'
+                      : 'text-gray-400'
+                  }`}>{idx + 1}</td>
                   
                   {/* Code */}
                   {visibleColumns.code && <td className="p-3 relative">
@@ -1573,13 +1650,31 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                   {/* Carton Qty */}
                   {visibleColumns.cartonQty && (
                     <td className="p-3">
-                      <input id={`cartonQty-${row.id}`} type="number" value={row.cartonQty || ''} onWheel={(e) => (e.target as HTMLInputElement).blur()} onKeyDown={(e) => { if(e.key === 'Enter') focusNextField(e, row.id, 'cartonQty') }} onChange={e => setRows(prev => prev.map(r => r.id === row.id ? { ...r, cartonQty: e.target.value === '' ? '' : Number(e.target.value) } : r))} className="w-full bg-gray-50/50 rounded-xl border border-gray-200/60 focus:border-sap-primary/40 focus:bg-white text-center font-black text-sap-secondary placeholder-gray-300 py-2 text-sm outline-none transition-all shadow-sm" placeholder="-" />
+                      <input
+                        id={`cartonQty-${row.id}`}
+                        type="number"
+                        value={row.cartonQty || ''}
+                        onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                        onKeyDown={(e) => handleQtyKeyDown(e, row.id, 'cartonQty')}
+                        onChange={e => setRows(prev => prev.map(r => r.id === row.id ? { ...r, cartonQty: e.target.value === '' ? '' : Number(e.target.value) } : r))}
+                        className="w-full bg-gray-50/50 rounded-xl border border-gray-200/60 focus:border-sap-primary focus:ring-2 focus:ring-sap-primary/20 focus:bg-white text-center font-black text-sap-secondary placeholder-gray-300 py-2 text-sm outline-none transition-all shadow-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        placeholder="-"
+                      />
                     </td>
                   )}
 
                   {/* Qty */}
                   {visibleColumns.qty && <td className="p-3">
-                    <input id={`qty-${row.id}`} type="number" value={row.qty} onWheel={(e) => (e.target as HTMLInputElement).blur()} onKeyDown={(e) => { if(e.key === 'Enter') focusNextField(e, row.id, 'qty') }} onChange={e => setRows(prev => prev.map(r => r.id === row.id ? { ...r, qty: e.target.value === '' ? '' : Number(e.target.value) } : r))} className="w-full bg-gray-50/50 rounded-xl border border-gray-200/60 focus:border-sap-primary/40 focus:bg-white text-center font-black text-sap-secondary placeholder-gray-300 py-2 text-sm outline-none transition-all shadow-sm" placeholder="0" />
+                    <input
+                      id={`qty-${row.id}`}
+                      type="number"
+                      value={row.qty}
+                      onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                      onKeyDown={(e) => handleQtyKeyDown(e, row.id, 'qty')}
+                      onChange={e => setRows(prev => prev.map(r => r.id === row.id ? { ...r, qty: e.target.value === '' ? '' : Number(e.target.value) } : r))}
+                      className="w-full bg-gray-50/50 rounded-xl border border-gray-200/60 focus:border-sap-primary focus:ring-2 focus:ring-sap-primary/20 focus:bg-white text-center font-black text-sap-secondary placeholder-gray-300 py-2 text-sm outline-none transition-all shadow-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      placeholder="0"
+                    />
                   </td>}
 
                   {/* Unit */}
@@ -1598,15 +1693,32 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
 
                   {/* Note */}
                   {visibleColumns.note && <td className="p-3">
-                    <input id={`note-${row.id}`} type="text" value={row.note || ''} onKeyDown={(e) => { if(e.key === 'Enter') focusNextField(e, row.id, 'note') }} onChange={e => setRows(prev => prev.map(r => r.id === row.id ? { ...r, note: e.target.value } : r))} className="w-full bg-gray-50/50 border border-gray-200/60 hover:border-sap-primary/30 focus:border-sap-primary focus:bg-white rounded-xl p-2 focus:ring-0 text-xs font-bold text-gray-700 outline-none transition-all shadow-sm" placeholder="ملاحظة..." />
+                    <input
+                      id={`note-${row.id}`}
+                      type="text"
+                      value={row.note || ''}
+                      onKeyDown={(e) => {
+                        if (e.key === 'ArrowDown') { navigateRowVertical(e, row.id, 'note', 'down'); return; }
+                        if (e.key === 'ArrowUp') { navigateRowVertical(e, row.id, 'note', 'up'); return; }
+                        if (e.key === 'Enter') focusNextField(e, row.id, 'note');
+                      }}
+                      onChange={e => setRows(prev => prev.map(r => r.id === row.id ? { ...r, note: e.target.value } : r))}
+                      className="w-full bg-gray-50/50 border border-gray-200/60 hover:border-sap-primary/30 focus:border-sap-primary focus:bg-white rounded-xl p-2 focus:ring-0 text-xs font-bold text-gray-700 outline-none transition-all shadow-sm"
+                      placeholder="ملاحظة..."
+                    />
                   </td>}
 
                   {/* Custom Columns */}
                   {customColumns.map(col => (
                       <td key={col.id} className="p-3">
                           <input 
+                              id={`custom-${col.id}-${row.id}`}
                               type="text" 
                               value={row.customFields?.[col.id] || ''} 
+                              onKeyDown={(e) => {
+                                if (e.key === 'ArrowDown') { navigateRowVertical(e, row.id, `custom-${col.id}`, 'down'); return; }
+                                if (e.key === 'ArrowUp') { navigateRowVertical(e, row.id, `custom-${col.id}`, 'up'); return; }
+                              }}
                               onChange={e => {
                                   const val = e.target.value;
                                   setRows(prev => prev.map(r => r.id === row.id ? { 
@@ -1623,7 +1735,8 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                     <button onClick={() => setRows(prev => prev.filter(r => r.id !== row.id))} className="p-2 text-gray-300 hover:text-red-500 hover:bg-red-50 hover:shadow-sm rounded-xl transition-all"><Trash2 size={16}/></button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
               
               {/* Add Row Button at bottom of table */}
               <tr>
@@ -2310,28 +2423,51 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                                                     items: prev.items.map((it, idx) => idx === originalIndex ? { ...it, price: val } : it)
                                                   }));
                                                 }}
+                                                onWheel={e => (e.target as HTMLInputElement).blur()}
                                                 onKeyDown={e => {
-                                                  if (e.key === 'Enter') {
+                                                  if (e.key === 'ArrowDown' || e.key === 'Enter') {
                                                     e.preventDefault();
-                                                    const nextInput = document.getElementById(`save-new-price-${visibleIdx + 1}`);
+                                                    const nextInput = document.getElementById(`save-new-price-${visibleIdx + 1}`) as HTMLInputElement | null;
                                                     if (nextInput) {
                                                       nextInput.focus();
-                                                      (nextInput as HTMLInputElement).select?.();
-                                                    } else if (visibleIdx === filteredArr.length - 1) {
+                                                      nextInput.select?.();
+                                                    } else if (e.key === 'Enter' && visibleIdx === filteredArr.length - 1) {
                                                       handleConfirmSaveNewProducts(true);
+                                                    }
+                                                  } else if (e.key === 'ArrowUp') {
+                                                    e.preventDefault();
+                                                    const prevInput = document.getElementById(`save-new-price-${visibleIdx - 1}`) as HTMLInputElement | null;
+                                                    if (prevInput) {
+                                                      prevInput.focus();
+                                                      prevInput.select?.();
                                                     }
                                                   }
                                                 }}
-                                                className="w-full px-2.5 py-1.5 bg-emerald-50/60 border border-emerald-300 rounded-lg font-mono text-xs font-black text-emerald-900 focus:bg-white focus:border-emerald-600 outline-none text-center"
+                                                className="w-full px-2.5 py-1.5 bg-emerald-50/60 border border-emerald-300 rounded-lg font-mono text-xs font-black text-emerald-900 focus:bg-white focus:border-emerald-600 outline-none text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                                               />
                                           </td>
                                           <td className="py-2 px-2">
                                               <input
+                                                id={`save-new-carton-${visibleIdx}`}
                                                 type="number"
                                                 step="0.01"
                                                 min="0"
                                                 value={item.cartonPrice}
                                                 placeholder="اختياري"
+                                                onWheel={e => (e.target as HTMLInputElement).blur()}
+                                                onKeyDown={e => {
+                                                  if (e.key === 'ArrowDown') {
+                                                    e.preventDefault();
+                                                    const nextInput = document.getElementById(`save-new-carton-${visibleIdx + 1}`) as HTMLInputElement | null;
+                                                    nextInput?.focus();
+                                                    nextInput?.select?.();
+                                                  } else if (e.key === 'ArrowUp') {
+                                                    e.preventDefault();
+                                                    const prevInput = document.getElementById(`save-new-carton-${visibleIdx - 1}`) as HTMLInputElement | null;
+                                                    prevInput?.focus();
+                                                    prevInput?.select?.();
+                                                  }
+                                                }}
                                                 onChange={e => {
                                                   const val = e.target.value;
                                                   setSaveNewProductsModal(prev => ({
@@ -2339,16 +2475,31 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                                                     items: prev.items.map((it, idx) => idx === originalIndex ? { ...it, cartonPrice: val } : it)
                                                   }));
                                                 }}
-                                                className="w-full px-2 py-1.5 bg-white border border-gray-200 rounded-lg font-mono text-xs font-bold text-gray-700 focus:border-emerald-600 outline-none text-center"
+                                                className="w-full px-2 py-1.5 bg-white border border-gray-200 rounded-lg font-mono text-xs font-bold text-gray-700 focus:border-emerald-600 outline-none text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                                               />
                                           </td>
                                           <td className="py-2 px-2">
                                               <input
+                                                id={`save-new-cost-${visibleIdx}`}
                                                 type="number"
                                                 step="0.01"
                                                 min="0"
                                                 value={item.costPrice}
                                                 placeholder="اختياري"
+                                                onWheel={e => (e.target as HTMLInputElement).blur()}
+                                                onKeyDown={e => {
+                                                  if (e.key === 'ArrowDown') {
+                                                    e.preventDefault();
+                                                    const nextInput = document.getElementById(`save-new-cost-${visibleIdx + 1}`) as HTMLInputElement | null;
+                                                    nextInput?.focus();
+                                                    nextInput?.select?.();
+                                                  } else if (e.key === 'ArrowUp') {
+                                                    e.preventDefault();
+                                                    const prevInput = document.getElementById(`save-new-cost-${visibleIdx - 1}`) as HTMLInputElement | null;
+                                                    prevInput?.focus();
+                                                    prevInput?.select?.();
+                                                  }
+                                                }}
                                                 onChange={e => {
                                                   const val = e.target.value;
                                                   setSaveNewProductsModal(prev => ({
@@ -2356,7 +2507,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                                                     items: prev.items.map((it, idx) => idx === originalIndex ? { ...it, costPrice: val } : it)
                                                   }));
                                                 }}
-                                                className="w-full px-2 py-1.5 bg-white border border-gray-200 rounded-lg font-mono text-xs font-bold text-gray-700 focus:border-emerald-600 outline-none text-center"
+                                                className="w-full px-2 py-1.5 bg-white border border-gray-200 rounded-lg font-mono text-xs font-bold text-gray-700 focus:border-emerald-600 outline-none text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                                               />
                                           </td>
                                       </tr>
