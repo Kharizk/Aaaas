@@ -6,7 +6,12 @@ import { db } from '../services/supabase';
 import { ReportLayout } from './ReportLayout';
 import { BlankInventorySheetModal } from './BlankInventorySheetModal';
 import { useNotification } from './Notifications';
-import { parseExcelFile, generateInventoryTemplate } from '../services/excelService';
+import {
+  parseExcelFile,
+  generateInventoryTemplate,
+  normalizeArabicHeader,
+  normalizeExcelDateToIso,
+} from '../services/excelService';
 import { 
   Printer, Plus, Trash2, Save, FolderOpen, Loader2, SlidersHorizontal,
   Calendar, X, FileText, CheckCircle2, FileCheck2, ClipboardList, Truck, AlertTriangle, ScanLine, Image as ImageIcon, Sparkles, FileSpreadsheet, FileIcon,
@@ -336,25 +341,64 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
 
           const newRows: ListRow[] = rawData.map(item => {
               const findVal = (keys: string[], excludeKeys: string[] = []) => {
-                  const key = Object.keys(item).find(k => {
-                      const lowerK = k.toLowerCase();
-                      const matches = keys.some(search => lowerK.includes(search.toLowerCase()));
-                      const excluded = excludeKeys.some(ex => lowerK.includes(ex.toLowerCase()));
-                      return matches && !excluded;
-                  });
-                  return key ? item[key] : '';
+                  const normalizedExcludes = excludeKeys.map(normalizeArabicHeader);
+                  const entries = Object.keys(item).map(rawKey => ({
+                      rawKey,
+                      normKey: normalizeArabicHeader(rawKey),
+                  }));
+
+                  // Match in priority order of keys so specific columns (e.g. الصلاحية) win over generic ones (e.g. تاريخ)
+                  for (const search of keys) {
+                      const normSearch = normalizeArabicHeader(search);
+                      const found = entries.find(({ normKey }) => {
+                          if (!normKey.includes(normSearch)) return false;
+                          if (normalizedExcludes.some(ex => normKey.includes(ex))) return false;
+                          return true;
+                      });
+                      if (found && item[found.rawKey] !== undefined && item[found.rawKey] !== null && String(item[found.rawKey]).trim() !== '') {
+                          return item[found.rawKey];
+                      }
+                  }
+                  return '';
               };
 
-              const rawCode = findVal(['code', 'كود', 'رقم', 'sku']) || '';
+              const rawCode = findVal(['كود', 'رقم الصنف', 'باركود', 'barcode', 'code', 'sku', 'رقم']) || '';
               const code = rawCode ? String(rawCode).trim() : '';
               
-              const name = findVal(['name', 'اسم', 'صنف', 'item', 'product']) || '';
-              const cartonQty = findVal(['carton qty', 'carton quantity', 'كمية الكرتون', 'كرتون']) || '';
-              const qty = findVal(['qty', 'quantity', 'كمية', 'عدد', 'رصيد'], ['كرتون', 'carton']) || '';
-              const unitRaw = findVal(['unit', 'وحدة', 'عبوة']) || '';
-              const expiryDate = findVal(['date', 'expiry', 'تاريخ', 'صلاحية']) || '';
+              const name = findVal(['اسم الصنف', 'اسم المنتج', 'اسم', 'صنف', 'منتج', 'البيان', 'name', 'item', 'product']) || '';
+              const cartonQty = findVal(['كمية الكرتون', 'عدد الكراتين', 'كراتين', 'كرتون', 'carton qty', 'carton quantity', 'cartons']) || '';
+              const qty = findVal(['الكمية', 'كمية', 'العدد', 'عدد', 'رصيد', 'qty', 'quantity'], ['كرتون', 'كراتين', 'carton']) || '';
+              const unitRaw = String(findVal(['الوحدة', 'وحدة', 'عبوة', 'unit']) || '').trim();
+              const noteRaw = findVal(['ملاحظات', 'ملاحظة', 'note', 'notes', 'remarks']) || '';
 
-              const matchedUnit = units.find(u => u.name === unitRaw || (unitRaw && u.name.includes(unitRaw)))?.id || defaultUnitId;
+              // Prioritize explicit expiry columns first, then generic date (excluding production/inventory dates)
+              const rawExpiry =
+                  findVal([
+                      'تاريخ الصلاحية',
+                      'تاريخ الانتهاء',
+                      'انتهاء الصلاحية',
+                      'نهاية الصلاحية',
+                      'الصلاحية',
+                      'صلاحية',
+                      'انتهاء',
+                      'نهاية',
+                      'expiry date',
+                      'exp date',
+                      'expiration',
+                      'expiry',
+                      'best before',
+                      'exp',
+                  ]) ||
+                  findVal(['تاريخ', 'date'], ['انتاج', 'تصنيع', 'جرد', 'فاتورة', 'production', 'mfg', 'created']);
+
+              const parsedExpiryDate = normalizeExcelDateToIso(rawExpiry);
+
+              const matchedUnit =
+                  units.find(
+                      u =>
+                          normalizeArabicHeader(u.name) === normalizeArabicHeader(unitRaw) ||
+                          (unitRaw && normalizeArabicHeader(u.name).includes(normalizeArabicHeader(unitRaw)))
+                  )?.id || defaultUnitId;
 
               let finalName = name;
               let finalUnit = matchedUnit;
@@ -370,21 +414,31 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
               return {
                   id: generateId(),
                   code: code,
-                  name: finalName ? String(finalName) : 'صنف غير معروف',
+                  name: finalName ? String(finalName).trim() : 'صنف غير معروف',
                   unitId: finalUnit,
-                  qty: Number(qty) || '',
-                  cartonQty: Number(cartonQty) || '',
-                  expiryDate: expiryDate ? String(expiryDate).split('T')[0] : '', 
-                  note: '',
+                  qty: qty !== '' && !isNaN(Number(qty)) ? Number(qty) : '',
+                  cartonQty: cartonQty !== '' && !isNaN(Number(cartonQty)) ? Number(cartonQty) : '',
+                  expiryDate: parsedExpiryDate,
+                  note: noteRaw ? String(noteRaw).trim() : '',
                   isDismissed: false
               };
           });
+
+          const importedWithExpiry = newRows.filter(r => Boolean(r.expiryDate)).length;
+          if (importedWithExpiry > 0 && !visibleColumns.expiry) {
+              setVisibleColumns(prev => ({ ...prev, expiry: true }));
+          }
 
           setRows(prev => {
               const cleanPrev = prev.filter(r => r.name.trim() !== '');
               return [...cleanPrev, ...newRows, createEmptyRow()];
           });
-          notify(`تم استيراد ${newRows.length} صنف بنجاح.`, "success");
+          notify(
+              importedWithExpiry > 0
+                  ? `تم استيراد ${newRows.length} صنف بنجاح (منها ${importedWithExpiry} بتاريخ صلاحية).`
+                  : `تم استيراد ${newRows.length} صنف بنجاح.`,
+              "success"
+          );
 
       } catch (error) {
           console.error("Excel Import Error", error);

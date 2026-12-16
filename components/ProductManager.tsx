@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Product, Unit, User, Supplier } from '../types';
 import { db } from '../services/supabase';
-import { parseExcelFile, exportDataToExcel } from '../services/excelService';
+import { parseExcelFile, exportDataToExcel, normalizeArabicHeader, normalizeExcelDateToIso } from '../services/excelService';
 import { EmptyState } from './UIStates';
 import { BarcodePrinter } from './BarcodePrinter';
 import { useNotification, useConfirm } from './Notifications';
@@ -239,17 +239,33 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products, setPro
 
       try {
           const data = await parseExcelFile(file);
-          const newProducts: Product[] = data.map((row: any) => ({
-              id: crypto.randomUUID(),
-              name: row['Name'] || row['name'] || row['الاسم'],
-              code: (row['Code'] || row['code'] || row['الكود'] || Math.floor(Math.random() * 1000000)).toString(),
-              price: (row['Price'] || row['price'] || row['السعر'] || '0').toString(),
-              costPrice: (row['Cost'] || row['cost'] || row['التكلفة'] || '0').toString(),
-              unitId: 'unit_piece',
-              stock: Number(row['Stock'] || row['stock'] || row['المخزون'] || 0),
-              category: row['Category'] || row['category'] || row['التصنيف'] || 'General',
-              supplierId: undefined
-          })).filter((p: Product) => p.name);
+          const newProducts: Product[] = data.map((row: any) => {
+              const findByKey = (candidates: string[]) => {
+                  const entries = Object.keys(row).map(k => ({ raw: k, norm: normalizeArabicHeader(k) }));
+                  for (const c of candidates) {
+                      const normC = normalizeArabicHeader(c);
+                      const hit = entries.find(e => e.norm.includes(normC));
+                      if (hit && row[hit.raw] !== undefined && row[hit.raw] !== null && String(row[hit.raw]).trim() !== '') {
+                          return row[hit.raw];
+                      }
+                  }
+                  return undefined;
+              };
+              const rawExp = findByKey(['تاريخ الصلاحية', 'تاريخ الانتهاء', 'الصلاحية', 'صلاحية', 'expiry', 'exp']);
+              const parsedExp = normalizeExcelDateToIso(rawExp);
+              return {
+                  id: crypto.randomUUID(),
+                  name: row['Name'] || row['name'] || row['الاسم'] || findByKey(['اسم المنتج', 'اسم الصنف', 'الاسم', 'name']),
+                  code: (row['Code'] || row['code'] || row['الكود'] || findByKey(['كود', 'رقم الصنف', 'code']) || Math.floor(Math.random() * 1000000)).toString(),
+                  price: (row['Price'] || row['price'] || row['السعر'] || findByKey(['سعر البيع', 'السعر', 'price']) || '0').toString(),
+                  costPrice: (row['Cost'] || row['cost'] || row['التكلفة'] || findByKey(['التكلفة', 'cost']) || '0').toString(),
+                  unitId: 'unit_piece',
+                  stock: Number(row['Stock'] || row['stock'] || row['المخزون'] || findByKey(['المخزون', 'الكمية', 'stock']) || 0),
+                  category: row['Category'] || row['category'] || row['التصنيف'] || 'General',
+                  expiryDate: parsedExp || undefined,
+                  supplierId: undefined
+              };
+          }).filter((p: Product) => p.name);
 
           if (newProducts.length === 0) throw new Error('No valid data found');
 
