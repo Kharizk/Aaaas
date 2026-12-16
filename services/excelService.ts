@@ -21,7 +21,7 @@ export const generateInventoryTemplate = () => {
       'كمية الكرتون': 5,
       'الكمية': 50, 
       'الوحدة': 'قطعة', 
-      'تاريخ الصلاحية': '2025-12-31' 
+      'تاريخ الصلاحية': '2026-12-01' 
     },
     { 
       'كود الصنف': '1002', 
@@ -152,14 +152,13 @@ export const normalizeExcelDateToIso = (rawVal: unknown): string => {
     return formatYmd(year, p2, p1);
   }
 
-  // 6. Month/Year only (MM/YYYY or YYYY/MM) -> last day of that month
+  // 6. Month/Year only (MM/YYYY, YYYY/MM, or MM/YY) -> first day of that month (01)
   const myMatch = datePart.match(/^(\d{1,2})[-/.](\d{4})$/);
   if (myMatch) {
     const month = Number(myMatch[1]);
     const year = Number(myMatch[2]);
     if (month >= 1 && month <= 12) {
-      const lastDay = new Date(year, month, 0).getDate();
-      return formatYmd(year, month, lastDay);
+      return formatYmd(year, month, 1);
     }
   }
   const ymMatch = datePart.match(/^(\d{4})[-/.](\d{1,2})$/);
@@ -167,8 +166,15 @@ export const normalizeExcelDateToIso = (rawVal: unknown): string => {
     const year = Number(ymMatch[1]);
     const month = Number(ymMatch[2]);
     if (month >= 1 && month <= 12) {
-      const lastDay = new Date(year, month, 0).getDate();
-      return formatYmd(year, month, lastDay);
+      return formatYmd(year, month, 1);
+    }
+  }
+  const myShortMatch = datePart.match(/^(\d{1,2})[-/.](\d{2})$/);
+  if (myShortMatch) {
+    const month = Number(myShortMatch[1]);
+    const year = 2000 + Number(myShortMatch[2]);
+    if (month >= 1 && month <= 12) {
+      return formatYmd(year, month, 1);
     }
   }
 
