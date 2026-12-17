@@ -64,6 +64,30 @@ export interface ReconciliationSummary {
   matchRate: number;
 }
 
+export interface SavedInventoryAudit {
+  id: string;
+  title: string;
+  date: string;
+  fileName: string;
+  selectedSheet?: string;
+  calcMode: CalcMode;
+  priceSourceMode: PriceSourceMode;
+  rows: AuditRow[];
+  summarySnapshot: {
+    totalFileCount: number;
+    countedCount: number;
+    shortageCount: number;
+    surplusCount: number;
+    matchedCount: number;
+    totalShortageQty: number;
+    totalSurplusQty: number;
+    totalShortageValue: number;
+    totalSurplusValue: number;
+    netValue: number;
+  };
+  updatedAt: string;
+}
+
 export const HEADER_ALIASES: Record<keyof ColumnMapping, string[]> = {
   code: [
     'رقم الصنف',

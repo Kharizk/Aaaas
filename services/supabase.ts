@@ -464,6 +464,26 @@ export const db = {
     async upsert(cat: any) { return safeDbCall(async () => { await setDoc(doc(firestore, "lists", cat.id), { ...cat, docType: 'catalog' }); }); },
     async delete(id: string) { return safeDbCall(async () => { await deleteDoc(doc(firestore, "lists", id)); }); }
   },
+  inventoryAudits: {
+    async getAll() {
+        return safeDbCall(async () => {
+            const snapshot = await getDocs(query(collection(firestore, "lists"), orderBy("date", "desc")));
+            const arr = snapshotToArray(snapshot);
+            return arr.filter((item: any) => item.docType === 'inventory_audit');
+        }, []);
+    },
+    async upsert(audit: any) {
+        return safeDbCall(async () => {
+            const cleanPayload = JSON.parse(JSON.stringify({ ...audit, docType: 'inventory_audit' }));
+            await setDoc(doc(firestore, "lists", audit.id), cleanPayload);
+        });
+    },
+    async delete(id: string) {
+        return safeDbCall(async () => {
+            await deleteDoc(doc(firestore, "lists", id));
+        });
+    }
+  },
   branches: {
       async getAll() { return safeDbCall(async () => snapshotToArray(await getDocs(collection(firestore, "branches"))), []); },
       async upsert(branch: any) { return safeDbCall(async () => { await setDoc(doc(firestore, "branches", branch.id), branch); }); },

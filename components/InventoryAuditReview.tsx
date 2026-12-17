@@ -26,6 +26,9 @@ import {
   Loader2,
   Coins,
   ClipboardCheck,
+  Save,
+  Calendar,
+  Archive,
 } from 'lucide-react';
 import { Product, SavedList } from '../types';
 import { db } from '../services/supabase';
@@ -38,6 +41,7 @@ import {
   ColumnMapping,
   EvaluatedAuditRow,
   PriceSourceMode,
+  SavedInventoryAudit,
   computeReconciliationSummary,
   detectHeaderAndMapping,
   evaluateAuditRows,
@@ -54,14 +58,20 @@ interface InventoryAuditReviewProps {
   products?: Product[];
 }
 
-type ViewMode = 'split' | 'counted' | 'shortage' | 'surplus' | 'matched' | 'uncounted';
-type SortMode = 'recent' | 'value_desc' | 'variance_desc' | 'file' | 'name_asc';
-type PrintScope = 'split' | 'shortage' | 'surplus' | 'counted';
+type ViewMode = 'workspace' | 'counted' | 'shortage' | 'surplus' | 'split' | 'matched';
+type SortMode = 'file' | 'recent' | 'value_desc' | 'variance_desc' | 'name_asc';
+type PrintScope = 'counted' | 'split' | 'shortage' | 'surplus';
 type EntryApplyMode = 'set' | 'add';
 
 const STORAGE_KEY = 'storeflow_inventory_reconciliation_v2';
+const SAVED_AUDITS_LOCAL_KEY = 'storeflow_saved_inventory_audits_v1';
+
+const getTodayIso = () => new Date().toISOString().split('T')[0];
 
 interface PersistedAuditSession {
+  activeAuditId?: string | null;
+  auditTitle?: string;
+  auditDate?: string;
   fileName: string;
   selectedSheet: string;
   parsedRows: AuditRow[];
@@ -92,6 +102,9 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
   const entryDropdownRef = useRef<HTMLDivElement>(null);
 
   const [workbook, setWorkbook] = useState<XLSX.WorkBook | null>(null);
+  const [activeAuditId, setActiveAuditId] = useState<string | null>(null);
+  const [auditDate, setAuditDate] = useState<string>(() => getTodayIso());
+  const [auditTitle, setAuditTitle] = useState<string>(() => `جرد يوم ${getTodayIso()}`);
   const [fileName, setFileName] = useState<string>('');
   const [sheetNames, setSheetNames] = useState<string[]>([]);
   const [selectedSheet, setSelectedSheet] = useState<string>('');
@@ -111,10 +124,10 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
   const [parsedRows, setParsedRows] = useState<AuditRow[]>([]);
   const [nextCountOrder, setNextCountOrder] = useState<number>(1);
   const [isDragging, setIsDragging] = useState(false);
-  const [viewMode, setViewMode] = useState<ViewMode>('split');
+  const [viewMode, setViewMode] = useState<ViewMode>('workspace');
   const [calcMode, setCalcMode] = useState<CalcMode>('actual_minus_available');
   const [priceSourceMode, setPriceSourceMode] = useState<PriceSourceMode>('cost_then_price');
-  const [sortMode, setSortMode] = useState<SortMode>('recent');
+  const [sortMode, setSortMode] = useState<SortMode>('file');
   const [searchQuery, setSearchQuery] = useState('');
   const [unitFilter, setUnitFilter] = useState('all');
   const [onlyMissingPrice, setOnlyMissingPrice] = useState(false);
@@ -135,12 +148,19 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
   const [highlightedDropIdx, setHighlightedDropIdx] = useState(0);
   const [lastUndo, setLastUndo] = useState<LastActionUndo | null>(null);
 
-  // Saved Inventory List Import Modal
+  // Saved Inventory List Import Modal (from ProductListBuilder)
   const [showSavedListModal, setShowSavedListModal] = useState(false);
   const [savedLists, setSavedLists] = useState<SavedList[]>([]);
   const [isLoadingSavedLists, setIsLoadingSavedLists] = useState(false);
   const [savedListSearch, setSavedListSearch] = useState('');
   const [savedListImportMode, setSavedListImportMode] = useState<EntryApplyMode>('add');
+
+  // Saved Reconciliation Audits Archive ("جرد يوم كذا")
+  const [isSavingAudit, setIsSavingAudit] = useState(false);
+  const [showSavedAuditsModal, setShowSavedAuditsModal] = useState(false);
+  const [savedAudits, setSavedAudits] = useState<SavedInventoryAudit[]>([]);
+  const [isLoadingSavedAudits, setIsLoadingSavedAudits] = useState(false);
+  const [savedAuditSearch, setSavedAuditSearch] = useState('');
 
   // Safe Reset Confirmation Modal
   const [showResetConfirm, setShowResetConfirm] = useState(false);
@@ -153,13 +173,17 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
 
   const hasActiveSession = parsedRows.length > 0 || Boolean(fileName);
 
-  // Restore saved session on mount
+  // Restore active draft session on mount
   useEffect(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
       const saved = JSON.parse(raw) as PersistedAuditSession;
       if (saved && Array.isArray(saved.parsedRows) && saved.parsedRows.length > 0) {
+        const restoredDate = saved.auditDate || getTodayIso();
+        setActiveAuditId(saved.activeAuditId ?? null);
+        setAuditDate(restoredDate);
+        setAuditTitle(saved.auditTitle || `جرد يوم ${restoredDate}`);
         setFileName(saved.fileName || 'جلسة جرد محفوظة');
         setSelectedSheet(saved.selectedSheet || '');
         setParsedRows(saved.parsedRows);
@@ -172,7 +196,7 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
     }
   }, []);
 
-  // Auto-save session to localStorage
+  // Auto-save active draft session to localStorage
   useEffect(() => {
     if (!hasActiveSession) {
       try {
@@ -184,6 +208,9 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
     }
     try {
       const payload: PersistedAuditSession = {
+        activeAuditId,
+        auditTitle,
+        auditDate,
         fileName,
         selectedSheet,
         parsedRows,
@@ -196,7 +223,18 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
     } catch {
       // Ignore quota errors on very large files
     }
-  }, [hasActiveSession, fileName, selectedSheet, parsedRows, calcMode, priceSourceMode, nextCountOrder]);
+  }, [
+    hasActiveSession,
+    activeAuditId,
+    auditTitle,
+    auditDate,
+    fileName,
+    selectedSheet,
+    parsedRows,
+    calcMode,
+    priceSourceMode,
+    nextCountOrder,
+  ]);
 
   // Close autocomplete dropdown on outside click
   useEffect(() => {
@@ -360,23 +398,24 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
     const hasDiffCol = detected.mapping.diff >= 0;
     const labelName = uploadedFileName || fileName;
 
+    setActiveAuditId(null);
+    setViewMode('workspace');
+    setSortMode('file');
+
     if (!hasBookCol && !hasDiffCol) {
       setShowMappingDrawer(true);
-      setViewMode('uncounted');
       notify(
         `تم رفع "${labelName}" (${rows.length} صف) — يرجى تحديد عمود رصيد الكمبيوتر من مطابقة الأعمدة`,
         'warning'
       );
     } else if (countedInFile === 0) {
       setShowMappingDrawer(false);
-      setViewMode('uncounted');
       notify(
-        `تم رفع "${labelName}" بنجاح (${rows.length} صنف من الكمبيوتر) — أدخل الأصناف المجرودة يدوياً فقط`,
+        `تم رفع "${labelName}" بنجاح (${rows.length} صنف) — أدخل الجرد اليدوي والسعر مباشرة في نفس الجدول`,
         'success'
       );
     } else {
       setShowMappingDrawer(false);
-      setViewMode('split');
       notify(
         `تم تحليل "${labelName}": ${rows.length} صنف (${countedInFile} مجرود محتسب و${rows.length - countedInFile} غير مجرود)`,
         'success'
@@ -451,6 +490,7 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
       fileDiff: null,
     }));
     setWorkbook(null);
+    setActiveAuditId(null);
     setSheetNames([]);
     setSelectedSheet('قاعدة البيانات');
     setRawSheetRows([]);
@@ -459,10 +499,11 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
     setParsedRows(dbRows);
     setNextCountOrder(1);
     setShowEntryDropdown(false);
-    setViewMode('uncounted');
+    setViewMode('workspace');
+    setSortMode('file');
     setLastUndo(null);
     notify(
-      `تم تحميل ${dbRows.length} صنف من أرصدة النظام — أدخل الأصناف المجرودة يدوياً فقط`,
+      `تم تحميل ${dbRows.length} صنف من أرصدة النظام — أدخل الجرد اليدوي والسعر في نفس الجدول`,
       'success'
     );
   };
@@ -880,7 +921,7 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
 
     setNextCountOrder(stamp);
     setShowSavedListModal(false);
-    setViewMode('split');
+    setViewMode('workspace');
     notify(
       `تم سحب كشف "${list.name || 'بدون اسم'}": مطابقة ${matchedCount} صنف مع الكمبيوتر${
         extraAdded > 0 ? ` + إضافة ${extraAdded} صنف خارج الملف` : ''
@@ -927,13 +968,13 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
     return Array.from(set);
   }, [evaluatedRows]);
 
-  const applyFilterAndSort = (list: EvaluatedAuditRow[], isUncountedTab = false) => {
+  const applyFilterAndSort = (list: EvaluatedAuditRow[], isWorkspace = false) => {
     const q = searchQuery.trim().toLowerCase();
     const qNorm = normalizeHeaderText(searchQuery);
 
     const filtered = list.filter((r) => {
       if (unitFilter !== 'all' && r.unit !== unitFilter) return false;
-      if (onlyMissingPrice && !isUncountedTab && r.effectiveUnitPrice !== null) return false;
+      if (onlyMissingPrice && (!r.isCounted || r.effectiveUnitPrice !== null)) return false;
       if (q) {
         const hitCode = r.code.toLowerCase().includes(q);
         const hitName = normalizeHeaderText(r.name).includes(qNorm);
@@ -942,13 +983,9 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
       return true;
     });
 
-    if (isUncountedTab) {
-      if (sortMode === 'name_asc') {
-        return [...filtered].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
-      }
+    if (sortMode === 'file') {
       return filtered;
     }
-
     if (sortMode === 'recent') {
       return [...filtered].sort((a, b) => (b.countedOrder ?? 0) - (a.countedOrder ?? 0));
     }
@@ -963,17 +1000,17 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
     if (sortMode === 'name_asc') {
       return [...filtered].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
     }
-    return filtered;
+    return isWorkspace ? filtered : filtered;
   };
+
+  const workspaceRows = useMemo(
+    () => applyFilterAndSort(evaluatedRows, true),
+    [evaluatedRows, searchQuery, unitFilter, onlyMissingPrice, sortMode]
+  );
 
   const countedRows = useMemo(
     () => applyFilterAndSort(evaluatedRows.filter((r) => r.isCounted)),
     [evaluatedRows, searchQuery, unitFilter, onlyMissingPrice, sortMode]
-  );
-
-  const uncountedRows = useMemo(
-    () => applyFilterAndSort(evaluatedRows.filter((r) => !r.isCounted), true),
-    [evaluatedRows, searchQuery, unitFilter, sortMode]
   );
 
   const shortageRows = useMemo(
@@ -988,6 +1025,150 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
     () => countedRows.filter((r) => r.status === 'matched'),
     [countedRows]
   );
+
+  // --- Save & Archive Dated Audits ("جرد يوم كذا") ---
+  const readLocalSavedAudits = (): SavedInventoryAudit[] => {
+    try {
+      const raw = localStorage.getItem(SAVED_AUDITS_LOCAL_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const writeLocalSavedAudits = (list: SavedInventoryAudit[]) => {
+    try {
+      localStorage.setItem(SAVED_AUDITS_LOCAL_KEY, JSON.stringify(list));
+    } catch {
+      // ignore quota errors
+    }
+  };
+
+  const handleAuditDateChange = (nextDate: string) => {
+    const oldDefault = `جرد يوم ${auditDate}`;
+    setAuditDate(nextDate);
+    if (!auditTitle.trim() || auditTitle.trim() === oldDefault) {
+      setAuditTitle(`جرد يوم ${nextDate}`);
+    }
+  };
+
+  const handleSaveAudit = async () => {
+    if (!parsedRows.length) {
+      notify('ارفع ملف الجرد أولاً قبل الحفظ', 'warning');
+      return;
+    }
+    const cleanTitle = auditTitle.trim() || `جرد يوم ${auditDate || getTodayIso()}`;
+    const cleanDate = auditDate || getTodayIso();
+    const id = activeAuditId || `audit-doc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    const auditDoc: SavedInventoryAudit = {
+      id,
+      title: cleanTitle,
+      date: cleanDate,
+      fileName: fileName || cleanTitle,
+      selectedSheet: selectedSheet || '',
+      calcMode,
+      priceSourceMode,
+      rows: parsedRows,
+      summarySnapshot: {
+        totalFileCount: summary.totalFileCount,
+        countedCount: summary.countedCount,
+        shortageCount: summary.shortageCount,
+        surplusCount: summary.surplusCount,
+        matchedCount: summary.matchedCount,
+        totalShortageQty: summary.totalShortageQty,
+        totalSurplusQty: summary.totalSurplusQty,
+        totalShortageValue: summary.totalShortageValue,
+        totalSurplusValue: summary.totalSurplusValue,
+        netValue: summary.netValue,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+
+    setIsSavingAudit(true);
+    try {
+      // Save to local archive mirror immediately for offline safety
+      const existingLocal = readLocalSavedAudits().filter((a) => a.id !== id);
+      writeLocalSavedAudits([auditDoc, ...existingLocal]);
+
+      // Save to Firestore (note: if row list is very large > 2500 rows, save counted rows to stay under 1MB Firestore limit)
+      const firestoreDoc: SavedInventoryAudit =
+        parsedRows.length > 2500
+          ? { ...auditDoc, rows: parsedRows.filter((r) => r.actualQty !== null) }
+          : auditDoc;
+
+      await db.inventoryAudits.upsert(firestoreDoc);
+      setActiveAuditId(id);
+      setAuditTitle(cleanTitle);
+      notify(`تم حفظ "${cleanTitle}" بنجاح (${summary.countedCount} صنف مجرود)`, 'success');
+    } catch (err) {
+      console.error(err);
+      setActiveAuditId(id);
+      notify(`تم حفظ "${cleanTitle}" محلياً على الجهاز`, 'info');
+    } finally {
+      setIsSavingAudit(false);
+    }
+  };
+
+  const handleOpenSavedAuditsModal = async () => {
+    setShowSavedAuditsModal(true);
+    setIsLoadingSavedAudits(true);
+    try {
+      const localList = readLocalSavedAudits();
+      const remoteList = (await db.inventoryAudits.getAll()) as SavedInventoryAudit[];
+      const mergedMap = new Map<string, SavedInventoryAudit>();
+      localList.forEach((a) => mergedMap.set(a.id, a));
+      (remoteList || []).forEach((a) => {
+        if (a && a.id) mergedMap.set(a.id, a);
+      });
+      const merged = Array.from(mergedMap.values()).sort((a, b) =>
+        (b.date || b.updatedAt || '').localeCompare(a.date || a.updatedAt || '')
+      );
+      setSavedAudits(merged);
+    } catch {
+      setSavedAudits(readLocalSavedAudits());
+    } finally {
+      setIsLoadingSavedAudits(false);
+    }
+  };
+
+  const handleLoadSavedAudit = (audit: SavedInventoryAudit) => {
+    setWorkbook(null);
+    setSheetNames([]);
+    setRawSheetRows([]);
+    setHeaders([]);
+    setActiveAuditId(audit.id);
+    setAuditTitle(audit.title || `جرد يوم ${audit.date}`);
+    setAuditDate(audit.date || getTodayIso());
+    setFileName(audit.fileName || audit.title);
+    setSelectedSheet(audit.selectedSheet || '');
+    setCalcMode(audit.calcMode || 'actual_minus_available');
+    setPriceSourceMode(audit.priceSourceMode || 'cost_then_price');
+    setParsedRows(Array.isArray(audit.rows) ? audit.rows : []);
+    setNextCountOrder((audit.rows?.length || 0) + 1);
+    setSearchQuery('');
+    setUnitFilter('all');
+    setOnlyMissingPrice(false);
+    setLastUndo(null);
+    setShowSavedAuditsModal(false);
+    setViewMode('workspace');
+    setSortMode('file');
+    notify(`تم فتح "${audit.title}" بنجاح`, 'success');
+  };
+
+  const handleDeleteSavedAudit = async (audit: SavedInventoryAudit) => {
+    const nextLocal = readLocalSavedAudits().filter((a) => a.id !== audit.id);
+    writeLocalSavedAudits(nextLocal);
+    setSavedAudits((prev) => prev.filter((a) => a.id !== audit.id));
+    if (activeAuditId === audit.id) setActiveAuditId(null);
+    try {
+      await db.inventoryAudits.delete(audit.id);
+    } catch {
+      // ignore
+    }
+    notify(`تم حذف "${audit.title}" من الأرشيف`, 'info');
+  };
 
   const handleDownloadTemplate = () => {
     const sampleRows = [
@@ -1176,7 +1357,11 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
   };
 
   const performResetAll = () => {
+    const today = getTodayIso();
     setWorkbook(null);
+    setActiveAuditId(null);
+    setAuditDate(today);
+    setAuditTitle(`جرد يوم ${today}`);
     setFileName('');
     setSheetNames([]);
     setSelectedSheet('');
@@ -1208,25 +1393,25 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
 
   const renderVarianceTable = (
     rows: EvaluatedAuditRow[],
-    variant: 'surplus' | 'shortage' | 'matched' | 'counted' | 'uncounted',
+    variant: 'workspace' | 'surplus' | 'shortage' | 'matched' | 'counted',
     compact: boolean = false
   ) => {
-    const isUncountedView = variant === 'uncounted';
+    const isWorkspaceView = variant === 'workspace';
     const tableKey = `${variant}-${compact ? 'c' : 'f'}`;
 
     if (rows.length === 0) {
       const emptyLabels: Record<typeof variant, string> = {
+        workspace: 'لا توجد أصناف مطابقة للبحث الحالي في ملف الكمبيوتر',
         surplus:
           summary.countedCount === 0
-            ? 'لم يتم إدخال أصناف مجرودة بعد — أضف الأصناف من الشريط أعلاه لتظهر الزيادة وتكلفتها'
+            ? 'لم يتم إدخال جرد يدوي بعد — أدخل الجرد اليدوي في الجدول الموحد لتظهر الزيادة وتكلفتها'
             : 'لا توجد أي أصناف زيادة ضمن الأصناف المجرودة',
         shortage:
           summary.countedCount === 0
-            ? 'لم يتم إدخال أصناف مجرودة بعد — أضف الأصناف من الشريط أعلاه ليظهر العجز وتكلفته'
+            ? 'لم يتم إدخال جرد يدوي بعد — أدخل الجرد اليدوي في الجدول الموحد ليظهر العجز وتكلفته'
             : 'لا توجد أي أصناف عجز ضمن الأصناف المجرودة',
         matched: 'لا توجد أصناف مطابقة ضمن المجرود حالياً',
-        counted: 'لم تقم بتسجيل أي صنف مجرود بعد — استخدم شريط الإدخال اليدوي أعلاه أو اختر من ملف الكمبيوتر',
-        uncounted: 'تم جرد كافة أصناف ملف الكمبيوتر ولا توجد أصناف متبقية غير مجرودة',
+        counted: 'لم تقم بتسجيل أي جرد يدوي بعد — اكتب الكمية الفعلية في عمود «الجرد اليدوي» بالجدول الموحد',
       };
       return (
         <div className="py-12 px-4 text-center text-sm font-semibold text-slate-500 dark:text-slate-400">
@@ -1235,12 +1420,15 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
       );
     }
 
-    const totalVarianceQty = rows
+    // Strictly calculate footer totals over COUNTED rows only
+    const countedInThisTable = rows.filter((r) => r.isCounted);
+
+    const totalVarianceQty = countedInThisTable
       .reduce((acc, r) => acc.plus(r.variance), new Decimal(0))
       .toDecimalPlaces(3)
       .toNumber();
 
-    const totalVarianceCost = rows
+    const totalVarianceCost = countedInThisTable
       .reduce((acc, r) => (r.varianceValue !== null ? acc.plus(r.varianceValue) : acc), new Decimal(0))
       .toDecimalPlaces(2)
       .toNumber();
@@ -1252,30 +1440,27 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
             <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-[11px] font-black text-slate-600 dark:text-slate-300">
               <th className="py-2.5 px-2.5 text-center w-9">#</th>
               <th className="py-2.5 px-2.5 whitespace-nowrap">رقم الصنف</th>
-              <th className="py-2.5 px-2.5 min-w-[150px]">اسم الصنف</th>
+              <th className="py-2.5 px-2.5 min-w-[160px]">اسم الصنف</th>
               {!compact && <th className="py-2.5 px-2.5 text-center whitespace-nowrap">الوحدة</th>}
               <th className="py-2.5 px-2.5 text-center whitespace-nowrap">رصيد الكمبيوتر</th>
-              <th className="py-2.5 px-2.5 text-center whitespace-nowrap">الجرد الفعلي</th>
-              {!isUncountedView && (
-                <th className="py-2.5 px-2.5 text-center whitespace-nowrap">
-                  {variant === 'surplus'
-                    ? 'الزيادة (+)'
-                    : variant === 'shortage'
-                    ? 'العجز (-)'
-                    : 'الفرق'}
-                </th>
-              )}
+              <th className="py-2.5 px-2.5 text-center whitespace-nowrap">الجرد اليدوي</th>
+              <th className="py-2.5 px-2.5 text-center whitespace-nowrap">
+                {variant === 'surplus'
+                  ? 'الزيادة (+)'
+                  : variant === 'shortage'
+                  ? 'العجز (-)'
+                  : 'الفرق'}
+              </th>
               <th className="py-2.5 px-2.5 text-center whitespace-nowrap">السعر / التكلفة</th>
-              {!isUncountedView && (
-                <th className="py-2.5 px-2.5 text-center whitespace-nowrap">تكلفة الفرق</th>
-              )}
-              {!isUncountedView && <th className="py-2.5 px-2 text-center w-9"></th>}
+              <th className="py-2.5 px-2.5 text-center whitespace-nowrap">تكلفة الفرق</th>
+              <th className="py-2.5 px-2 text-center w-9"></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
             {rows.map((row, idx) => {
               const isSurplus = row.status === 'surplus';
               const isShortage = row.status === 'shortage';
+              const isUncounted = !row.isCounted;
               const actualCellKey = `${tableKey}-actual-${row.id}`;
               const priceCellKey = `${tableKey}-price-${row.id}`;
               const actualDisplay =
@@ -1291,12 +1476,18 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
                   ? String(row.effectiveUnitPrice)
                   : '';
               const isMissingPriceAlert =
-                !isUncountedView && row.variance !== 0 && row.effectiveUnitPrice === null;
+                row.isCounted && row.variance !== 0 && row.effectiveUnitPrice === null;
 
               return (
                 <tr
                   key={row.id}
-                  className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+                  className={`transition-colors ${
+                    isShortage
+                      ? 'bg-rose-50/35 dark:bg-rose-950/15 hover:bg-rose-50/60 dark:hover:bg-rose-950/25'
+                      : isSurplus
+                      ? 'bg-emerald-50/35 dark:bg-emerald-950/15 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/25'
+                      : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
+                  }`}
                 >
                   <td className="py-2 px-2.5 text-center font-mono text-slate-400 tabular-nums">
                     {idx + 1}
@@ -1332,7 +1523,7 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
                       inputMode="decimal"
                       data-audit-cell={`${tableKey}-actual-${idx}`}
                       value={actualDisplay}
-                      placeholder={isUncountedView ? 'أدخل الجرد' : '0'}
+                      placeholder={isWorkspaceView ? 'أدخل الجرد' : '0'}
                       onFocus={(e) => {
                         setEditingCell({
                           key: actualCellKey,
@@ -1343,45 +1534,37 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
                       onChange={(e) => {
                         const v = e.target.value;
                         setEditingCell({ key: actualCellKey, value: v });
-                        if (!isUncountedView) {
-                          handleInlineActualCommit(row.id, v);
-                        }
+                        handleInlineActualCommit(row.id, v);
                       }}
-                      onBlur={(e) => {
-                        if (isUncountedView && e.target.value.trim() !== '') {
-                          handleInlineActualCommit(row.id, e.target.value);
-                        }
-                        setEditingCell(null);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && isUncountedView && e.currentTarget.value.trim() !== '') {
-                          handleInlineActualCommit(row.id, e.currentTarget.value);
-                        }
-                        handleCellKeyDown(e, tableKey, 'actual', idx);
-                      }}
-                      aria-label={`الجرد الفعلي لصنف ${row.name}`}
-                      className={`w-20 px-2 py-1 text-center font-mono font-bold rounded-md tabular-nums outline-none transition-colors ${
-                        isUncountedView
-                          ? 'bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 focus:border-slate-900 dark:focus:border-slate-300 focus:border-solid'
-                          : 'bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:border-slate-900 dark:focus:border-slate-400 focus:bg-white dark:focus:bg-slate-900'
+                      onBlur={() => setEditingCell(null)}
+                      onKeyDown={(e) => handleCellKeyDown(e, tableKey, 'actual', idx)}
+                      aria-label={`الجرد اليدوي لصنف ${row.name}`}
+                      className={`w-24 px-2 py-1 text-center font-mono font-bold rounded-md tabular-nums outline-none transition-colors ${
+                        isUncounted
+                          ? 'bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:border-slate-900 dark:focus:border-slate-300 focus:border-solid'
+                          : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-slate-100 focus:border-slate-900 dark:focus:border-slate-300'
                       }`}
                     />
                   </td>
-                  {!isUncountedView && (
-                    <td
-                      className={`py-2 px-2.5 text-center font-mono font-black tabular-nums whitespace-nowrap ${
-                        isSurplus
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : isShortage
-                          ? 'text-rose-700 dark:text-rose-400'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
+                  <td
+                    className={`py-2 px-2.5 text-center font-mono font-black tabular-nums whitespace-nowrap ${
+                      isUncounted
+                        ? 'text-slate-400 font-sans font-medium text-[11px]'
+                        : isSurplus
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : isShortage
+                        ? 'text-rose-700 dark:text-rose-400'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {isUncounted ? (
+                      <span>غير مجرود</span>
+                    ) : (
                       <span dir="ltr" className="inline-block">
                         {formatSignedVariance(row.variance)}
                       </span>
-                    </td>
-                  )}
+                    )}
+                  </td>
                   <td className="py-1.5 px-2 text-center whitespace-nowrap">
                     <input
                       type="text"
@@ -1412,82 +1595,82 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
                       }`}
                     />
                   </td>
-                  {!isUncountedView && (
-                    <td
-                      className={`py-2 px-2.5 text-center font-mono font-black tabular-nums whitespace-nowrap ${
-                        row.varianceValue === null
-                          ? 'text-slate-400'
-                          : row.varianceValue > 0
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : row.varianceValue < 0
-                          ? 'text-rose-700 dark:text-rose-400'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      <span dir="ltr" className="inline-block">
-                        {row.varianceValue !== null ? formatSignedMoney(row.varianceValue) : '—'}
-                      </span>
-                    </td>
-                  )}
-                  {!isUncountedView && (
-                    <td className="py-1.5 px-1.5 text-center">
+                  <td
+                    className={`py-2 px-2.5 text-center font-mono font-black tabular-nums whitespace-nowrap ${
+                      isUncounted || row.varianceValue === null
+                        ? 'text-slate-400'
+                        : row.varianceValue > 0
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : row.varianceValue < 0
+                        ? 'text-rose-700 dark:text-rose-400'
+                        : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    <span dir="ltr" className="inline-block">
+                      {!isUncounted && row.varianceValue !== null
+                        ? formatSignedMoney(row.varianceValue)
+                        : '—'}
+                    </span>
+                  </td>
+                  <td className="py-1.5 px-1.5 text-center">
+                    {row.isCounted ? (
                       <button
                         type="button"
                         onClick={() => handleRemoveFromCounted(row)}
                         title={
                           row.isManualItem
                             ? 'حذف الصنف اليدوي'
-                            : 'استبعاد من الجرد (إعادة لغير مجرود)'
+                            : 'مسح الجرد اليدوي وإعادته لغير مجرود'
                         }
-                        aria-label={`استبعاد ${row.name} من المجرود`}
+                        aria-label={`مسح الجرد لصنف ${row.name}`}
                         className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded transition-colors"
                       >
                         <X size={14} />
                       </button>
-                    </td>
-                  )}
+                    ) : null}
+                  </td>
                 </tr>
               );
             })}
           </tbody>
-          {!isUncountedView && (
-            <tfoot>
-              <tr className="bg-slate-50 dark:bg-slate-800/90 border-t-2 border-slate-200 dark:border-slate-700 text-xs font-black">
-                <td colSpan={compact ? 4 : 5} className="py-2.5 px-3 text-slate-700 dark:text-slate-200">
-                  الإجمالي ({rows.length} صنف)
-                </td>
-                <td className="py-2.5 px-2.5 text-center font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                  —
-                </td>
-                <td
-                  className={`py-2.5 px-2.5 text-center font-mono tabular-nums whitespace-nowrap ${
-                    totalVarianceQty > 0
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : totalVarianceQty < 0
-                      ? 'text-rose-700 dark:text-rose-400'
-                      : 'text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  <span dir="ltr">{formatSignedVariance(totalVarianceQty)}</span>
-                </td>
-                <td className="py-2.5 px-2.5 text-center text-slate-400">—</td>
-                <td
-                  className={`py-2.5 px-2.5 text-center font-mono tabular-nums whitespace-nowrap ${
-                    totalVarianceCost > 0
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : totalVarianceCost < 0
-                      ? 'text-rose-700 dark:text-rose-400'
-                      : 'text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  <span dir="ltr">
-                    {formatSignedMoney(totalVarianceCost)} {currencyLabel}
-                  </span>
-                </td>
-                <td />
-              </tr>
-            </tfoot>
-          )}
+          <tfoot>
+            <tr className="bg-slate-50 dark:bg-slate-800/90 border-t-2 border-slate-200 dark:border-slate-700 text-xs font-black">
+              <td colSpan={compact ? 4 : 5} className="py-2.5 px-3 text-slate-700 dark:text-slate-200">
+                {isWorkspaceView
+                  ? `إجمالي المجرود المحتسب (${countedInThisTable.length} من أصل ${rows.length} صنف)`
+                  : `الإجمالي (${rows.length} صنف)`}
+              </td>
+              <td className="py-2.5 px-2.5 text-center font-mono tabular-nums text-slate-500">
+                —
+              </td>
+              <td
+                className={`py-2.5 px-2.5 text-center font-mono tabular-nums whitespace-nowrap ${
+                  totalVarianceQty > 0
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : totalVarianceQty < 0
+                    ? 'text-rose-700 dark:text-rose-400'
+                    : 'text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                <span dir="ltr">{formatSignedVariance(totalVarianceQty)}</span>
+              </td>
+              <td className="py-2.5 px-2.5 text-center text-slate-400">—</td>
+              <td
+                className={`py-2.5 px-2.5 text-center font-mono tabular-nums whitespace-nowrap ${
+                  totalVarianceCost > 0
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : totalVarianceCost < 0
+                    ? 'text-rose-700 dark:text-rose-400'
+                    : 'text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                <span dir="ltr">
+                  {formatSignedMoney(totalVarianceCost)} {currencyLabel}
+                </span>
+              </td>
+              <td />
+            </tr>
+          </tfoot>
         </table>
       </div>
     );
@@ -1589,6 +1772,18 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
     });
   }, [savedLists, savedListSearch]);
 
+  const filteredSavedAudits = useMemo(() => {
+    const q = normalizeHeaderText(savedAuditSearch);
+    return savedAudits.filter((a) => {
+      if (!q) return true;
+      return (
+        normalizeHeaderText(a.title).includes(q) ||
+        normalizeHeaderText(a.date).includes(q) ||
+        normalizeHeaderText(a.fileName).includes(q)
+      );
+    });
+  }, [savedAudits, savedAuditSearch]);
+
   return (
     <div
       className="flex flex-col h-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden"
@@ -1616,17 +1811,17 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
             showSignatures={true}
             title={
               printScope === 'shortage'
-                ? 'تقرير العجز (النقصان) وتكلفته في الجرد'
+                ? `${auditTitle || 'تقرير الجرد'} — كشف العجز (النقصان)`
                 : printScope === 'surplus'
-                ? 'تقرير الزيادة (الفائض) وتكلفتها في الجرد'
+                ? `${auditTitle || 'تقرير الجرد'} — كشف الزيادة (الفائض)`
                 : printScope === 'counted'
-                ? 'تقرير مطابقة الأصناف المجرودة والتكلفة'
-                : 'تقرير مطابقة الجرد (العجز والزيادة والتكلفة)'
+                ? auditTitle || `جرد يوم ${auditDate}`
+                : `${auditTitle || 'تقرير الجرد'} — العجز والزيادة مفصولاً`
             }
             subtitle={
-              fileName
-                ? `ملف الكمبيوتر: ${fileName} · المحتسب: ${summary.countedCount} صنف مجرود فقط من أصل ${summary.totalFileCount}`
-                : `مطابقة الجرد الفعلي · ${summary.countedCount} صنف مجرود`
+              `التاريخ: ${auditDate || getTodayIso()}` +
+              (fileName ? ` · الملف: ${fileName}` : '') +
+              ` · المحتسب: ${summary.countedCount} صنف مجرود من أصل ${summary.totalFileCount}`
             }
           >
             <div className="grid grid-cols-4 gap-3 mb-5 p-3 border border-slate-300 bg-slate-50 text-xs font-bold tabular-nums">
@@ -1853,6 +2048,121 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
         </div>
       )}
 
+      {/* Saved Dated Audits Archive Modal */}
+      {showSavedAuditsModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-2xl w-full max-h-[84vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                  <Archive size={16} className="text-emerald-700 dark:text-emerald-400" />
+                  <span>أرشيف الجرد والمطابقات المحفوظة</span>
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  افتح أي جرد محفوظ بتاريخ سابق لاستكمال الإدخال أو المراجعة أو الطباعة
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSavedAuditsModal(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-700"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="p-4 border-b border-slate-100 dark:border-slate-800">
+              <div className="relative">
+                <Search
+                  size={14}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+                <input
+                  type="text"
+                  value={savedAuditSearch}
+                  onChange={(e) => setSavedAuditSearch(e.target.value)}
+                  placeholder="بحث باسم الجرد أو التاريخ أو اسم الملف..."
+                  className="w-full pr-8 pl-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+              {isLoadingSavedAudits ? (
+                <div className="py-12 flex items-center justify-center gap-2 text-xs font-bold text-slate-500">
+                  <Loader2 size={16} className="animate-spin" />
+                  <span>جارٍ تحميل الجرد المحفوظ...</span>
+                </div>
+              ) : filteredSavedAudits.length === 0 ? (
+                <div className="py-12 text-center text-xs font-bold text-slate-500">
+                  لا توجد مطابقات جرد محفوظة بعد — يمكنك حفظ جردك الحالي بزر &quot;حفظ الجرد&quot;
+                </div>
+              ) : (
+                filteredSavedAudits.map((audit) => {
+                  const snap = audit.summarySnapshot;
+                  const isCurrent = activeAuditId === audit.id;
+                  return (
+                    <div
+                      key={audit.id}
+                      className={`p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 transition-colors ${
+                        isCurrent
+                          ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800'
+                          : 'bg-white dark:bg-slate-800/60 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-black text-slate-900 dark:text-white truncate">
+                          {audit.title || `جرد يوم ${audit.date}`}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1 tabular-nums">
+                          <span className="font-mono font-bold text-slate-700 dark:text-slate-300">
+                            {audit.date}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            المجرود: <strong className="text-slate-800 dark:text-slate-200">{snap?.countedCount ?? 0}</strong> / {snap?.totalFileCount ?? audit.rows?.length ?? 0}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-rose-700 dark:text-rose-400 font-mono">
+                            عجز: -{formatMoney(snap?.totalShortageValue ?? 0)}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-emerald-700 dark:text-emerald-400 font-mono">
+                            زيادة: +{formatMoney(snap?.totalSurplusValue ?? 0)}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono font-bold text-slate-700 dark:text-slate-200" dir="ltr">
+                            {formatSignedMoney(snap?.netValue ?? 0)} {currencyLabel}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleLoadSavedAudit(audit)}
+                          className="px-3.5 py-1.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-100 rounded-lg text-xs font-black whitespace-nowrap"
+                        >
+                          فتح
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSavedAudit(audit)}
+                          title="حذف من الأرشيف"
+                          aria-label="حذف الجرد المحفوظ"
+                          className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Top Workspace Header */}
       <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
@@ -1894,6 +2204,15 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
           <button
             type="button"
+            onClick={handleOpenSavedAuditsModal}
+            className="px-3.5 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          >
+            <Archive size={14} />
+            <span>الجرد المحفوظ</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleDownloadTemplate}
             className="px-3.5 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
@@ -1908,7 +2227,7 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
               className="px-3.5 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <FolderOpen size={14} />
-              <span>سحب من كشف محفوظ</span>
+              <span>سحب من كشف</span>
             </button>
           )}
 
@@ -1934,7 +2253,7 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
 
               <button
                 type="button"
-                onClick={() => triggerPrint('split')}
+                onClick={() => triggerPrint('counted')}
                 className="px-3.5 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <Printer size={14} />
@@ -2007,11 +2326,19 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
                 </label>
                 <button
                   type="button"
+                  onClick={handleOpenSavedAuditsModal}
+                  className="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm font-bold transition-colors flex items-center gap-2 whitespace-nowrap"
+                >
+                  <Archive size={16} />
+                  <span>فتح جرد محفوظ</span>
+                </button>
+                <button
+                  type="button"
                   onClick={handleLoadFromDatabaseStock}
                   className="px-4 py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-sm font-bold transition-colors flex items-center gap-2 whitespace-nowrap"
                 >
                   <Database size={16} />
-                  <span>استخدام أرصدة قاعدة البيانات ({products.length})</span>
+                  <span>استخدام قاعدة البيانات ({products.length})</span>
                 </button>
                 <button
                   type="button"
@@ -2019,33 +2346,33 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
                   className="px-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg text-sm font-bold transition-colors flex items-center gap-2 whitespace-nowrap"
                 >
                   <Download size={16} />
-                  <span>تنزيل نموذج جاهز</span>
+                  <span>نموذج جاهز</span>
                 </button>
               </div>
 
               <div className="border-t border-slate-200 dark:border-slate-800 pt-5 text-right grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                 <div>
                   <div className="font-black text-slate-900 dark:text-white mb-1">
-                    1. رفع رصيد الكمبيوتر
+                    1. رفع قائمة الكمبيوتر (Excel)
                   </div>
                   <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
-                    يقرأ النظام تلقائياً رقم الصنف، الاسم، الوحدة، الرصيد الدفتري، وسعر التكلفة إن وجد (أو يسحبه من قاعدة الأصناف).
+                    تظهر أصناف الكمبيوتر مباشرة في جدول العمل الموحد مع الرصيد الدفتري وسعر التكلفة إن وجد (أو يُسحب من قاعدة الأصناف).
                   </p>
                 </div>
                 <div>
                   <div className="font-black text-slate-900 dark:text-white mb-1">
-                    2. إدخال الأصناف المجرودة فقط
+                    2. إدخال الجرد اليدوي والسعر في نفس الجدول
                   </div>
                   <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
-                    ابحث بالكود أو الاسم وأدخل الكمية المجرودة يدوياً (مع دعم التجميع لو الصنف في أكثر من رف). الأصناف غير المكتوبة تُستبعد تلقائياً.
+                    اكتب الجرد الفعلي والسعر مباشرة أمام أي صنف ليظهر الفرق وتكلفته في نفس السطر فوراً. الأصناف التي لا تكتبها تبقى «غير مجرود» ولا تُحتسب.
                   </p>
                 </div>
                 <div>
                   <div className="font-black text-slate-900 dark:text-white mb-1">
-                    3. العجز والزيادة والتكلفة
+                    3. الحفظ باسم وتاريخ اليوم والطباعة
                   </div>
                   <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
-                    فصل فوري للعجز والزيادة مع تكلفة كل صنف وإجمالي صافي الأثر المالي، مع تصدير Excel وطباعة تقرير معتمد.
+                    احفظ الجرد باسم «جرد يوم كذا» للرجوع إليه لاحقاً من أرشيف الجرد المحفوظ، واطبعه أو صدّره Excel بضغطة واحدة.
                   </p>
                 </div>
               </div>
@@ -2054,9 +2381,68 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
         ) : (
           <>
             <ReportPrintToolbar
-              reportTitle="إعدادات طباعة تقرير مطابقة الجرد والتكلفة"
-              onPrint={() => triggerPrint('split')}
+              reportTitle={auditTitle || 'إعدادات طباعة تقرير مطابقة الجرد والتكلفة'}
+              onPrint={() => triggerPrint('counted')}
             />
+
+            {/* Dated Audit Save & Print Action Bar */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
+                <div className="flex items-center gap-2 flex-1 min-w-[210px] max-w-sm">
+                  <label
+                    htmlFor="audit-session-title"
+                    className="text-xs font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap"
+                  >
+                    اسم الجرد:
+                  </label>
+                  <input
+                    id="audit-session-title"
+                    type="text"
+                    value={auditTitle}
+                    onChange={(e) => setAuditTitle(e.target.value)}
+                    placeholder={`جرد يوم ${auditDate}`}
+                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-black text-slate-900 dark:text-white outline-none focus:border-slate-900 dark:focus:border-slate-400"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <Calendar size={14} className="text-slate-400 shrink-0" />
+                  <input
+                    type="date"
+                    value={auditDate}
+                    onChange={(e) => handleAuditDateChange(e.target.value)}
+                    aria-label="تاريخ الجرد"
+                    className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono font-bold text-slate-900 dark:text-white outline-none focus:border-slate-900 dark:focus:border-slate-400"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handleSaveAudit}
+                  disabled={isSavingAudit}
+                  className="px-4 py-1.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-100 disabled:opacity-60 rounded-lg text-xs font-black transition-colors flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  {isSavingAudit ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                  <span>{activeAuditId ? 'تحديث الجرد المحفوظ' : 'حفظ الجرد'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerPrint('counted')}
+                  className="px-3.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Printer size={14} />
+                  <span>طباعة الجدول الموحد</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerPrint('split')}
+                  className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-bold transition-colors whitespace-nowrap"
+                >
+                  طباعة مفصول (عجز/زيادة)
+                </button>
+              </div>
+            </div>
 
             {/* 4-Column Financial & Quantity KPI Strip (Counted Items Only) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -2510,7 +2896,7 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
                   type="button"
                   onClick={() => {
                     setOnlyMissingPrice((v) => !v);
-                    if (viewMode === 'uncounted') setViewMode('counted');
+                    if (viewMode === 'split') setViewMode('workspace');
                   }}
                   className="px-3 py-1 bg-amber-900 text-white rounded-md text-xs font-bold whitespace-nowrap shrink-0"
                 >
@@ -2525,15 +2911,12 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
                 {/* Segmented View Tabs */}
                 <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg overflow-x-auto max-w-full">
                   {[
-                    { id: 'split' as ViewMode, label: 'فصل العجز والزيادة' },
-                    { id: 'counted' as ViewMode, label: `كل المجرود (${summary.countedCount})` },
+                    { id: 'workspace' as ViewMode, label: `جدول العمل الموحد (${workspaceRows.length})` },
+                    { id: 'counted' as ViewMode, label: `المجرود فقط (${summary.countedCount})` },
                     { id: 'shortage' as ViewMode, label: `العجز فقط (${shortageRows.length})` },
                     { id: 'surplus' as ViewMode, label: `الزيادة فقط (${surplusRows.length})` },
+                    { id: 'split' as ViewMode, label: 'فصل العجز والزيادة' },
                     { id: 'matched' as ViewMode, label: `المطابق (${matchedRows.length})` },
-                    {
-                      id: 'uncounted' as ViewMode,
-                      label: `ملف الكمبيوتر غير المجرود (${summary.uncountedCount})`,
-                    },
                   ].map((tab) => (
                     <button
                       key={tab.id}
@@ -2737,6 +3120,33 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
                   </button>
                 </div>
               )}
+
+            {/* Unified All-In-One Working Table (Default View) */}
+            {viewMode === 'workspace' && (
+              <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
+                  <div>
+                    <h2 className="text-sm font-black text-slate-900 dark:text-white">
+                      جدول الجرد والمطابقة الموحد ({workspaceRows.length} صنف)
+                    </h2>
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+                      اكتب الجرد اليدوي والسعر في نفس السطر ليظهر الفرق وتكلفته فوراً — الأصناف التي لم تدخل لها عدداً تبقى «غير مجرود» ولا تدخل في الإجمالي
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => triggerPrint('counted')}
+                      className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-50 rounded-md text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <Printer size={14} />
+                      <span>طباعة المجرود ({summary.countedCount})</span>
+                    </button>
+                  </div>
+                </div>
+                {renderVarianceTable(workspaceRows, 'workspace', false)}
+              </section>
+            )}
 
             {/* Split View: Separate Shortage and Surplus Panels (Shortage first for immediate audit attention) */}
             {viewMode === 'split' && (
@@ -2943,22 +3353,6 @@ export const InventoryAuditReview: React.FC<InventoryAuditReviewProps> = ({ prod
                   </div>
                 </div>
                 {renderVarianceTable(matchedRows, 'matched', false)}
-              </section>
-            )}
-
-            {viewMode === 'uncounted' && (
-              <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
-                  <div>
-                    <h2 className="text-sm font-black text-slate-900 dark:text-white">
-                      أصناف ملف الكمبيوتر غير المجرودة ({uncountedRows.length})
-                    </h2>
-                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
-                      هذه الأصناف مستبعدة تماماً من حساب العجز والزيادة والتكلفة — اكتب الجرد الفعلي لأي صنف لإدخاله في المطابقة فوراً
-                    </p>
-                  </div>
-                </div>
-                {renderVarianceTable(uncountedRows, 'uncounted', false)}
               </section>
             )}
           </>
