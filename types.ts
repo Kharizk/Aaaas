@@ -20,12 +20,21 @@ export interface PriceGroupStyles {
   showGeometricPattern: boolean;
   currencySymbolType?: CurrencySymbolType;
   currencySymbolImage?: string | null;
-  aspectMode?: 'a4_landscape' | 'screen_16_9' | 'screen_9_16';
+  aspectMode?: 'a4_landscape' | 'a4_portrait' | 'screen_16_9' | 'screen_9_16';
   showClock?: boolean;
   showTicker?: boolean;
   tickerText?: string;
   slideDurationSec?: number;
   showBoardFooter?: boolean;
+  brandName?: string;
+  brandArabicName?: string;
+  brandSubName?: string;
+  posterTopBadge?: string;
+  posterFooterText?: string;
+  brandGoldColor?: string;
+  showBrandRibbon?: boolean;
+  posterShowImages?: boolean;
+  posterColumns?: 0 | 2 | 3 | 4;
 }
 
 export interface Unit {
@@ -347,7 +356,8 @@ export type PriceGroupTheme =
   | 'butcher_frozen'
   | 'cafe_artisan'
   | 'wholesale_ledger'
-  | 'electronics_sleek';
+  | 'electronics_sleek'
+  | 'brand_promo_poster';
 
 export interface PriceGroupItem {
   id: string;
@@ -357,6 +367,9 @@ export interface PriceGroupItem {
   unit?: string;
   badgeText?: string;
   isOffer?: boolean;
+  imageUrl?: string;
+  posterSection?: 'top' | 'bottom';
+  topMiniTag?: string;
 }
 
 export interface PriceGroupBoard {

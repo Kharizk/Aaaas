@@ -1498,9 +1498,9 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                             type="button"
                             onClick={onOpenAuditReview}
                             className="px-3.5 py-2 bg-white text-emerald-700 border border-emerald-200 rounded-xl text-xs font-black hover:bg-emerald-50 transition-all shadow-sm flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                            title="رفع ملف إكسل لمراجعة الجرد وفصل الزيادة عن النقصان"
+                            title="رفع ملف الكمبيوتر ومطابقة الأصناف المجرودة يدوياً وحساب العجز والزيادة والتكلفة"
                         >
-                            <FileCheck2 size={16} /> <span className="hidden sm:inline">مراجعة جرد Excel</span>
+                            <FileCheck2 size={16} /> <span className="hidden sm:inline">مطابقة الجرد والتكلفة</span>
                         </button>
                     )}
                     <button

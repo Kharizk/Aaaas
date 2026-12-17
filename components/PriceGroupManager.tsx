@@ -73,9 +73,12 @@ import {
   Edit3,
   ShieldCheck,
   Package,
+  Building2,
+  Image as ImageIcon,
+  Award,
 } from 'lucide-react';
 
-type AspectMode = 'a4_landscape' | 'screen_16_9' | 'screen_9_16';
+type AspectMode = 'a4_landscape' | 'a4_portrait' | 'screen_16_9' | 'screen_9_16';
 
 const ASPECT_DIMENSIONS: Record<
   AspectMode,
@@ -87,6 +90,13 @@ const ASPECT_DIMENSIONS: Record<
     cssWidth: '297mm',
     cssHeight: '210mm',
     label: 'A4 عرضي (طباعة)',
+  },
+  a4_portrait: {
+    width: 794,
+    height: 1122,
+    cssWidth: '210mm',
+    cssHeight: '297mm',
+    label: 'A4 طولي (بوستر)',
   },
   screen_16_9: {
     width: 1280,
@@ -103,6 +113,66 @@ const ASPECT_DIMENSIONS: Record<
     label: 'شاشة طولية 9:16',
   },
 };
+
+const POSTER_COLOR_PALETTES = [
+  {
+    id: 'emerald_gold',
+    label: 'أخضر فاخر',
+    primaryColor: '#1f5f41',
+    brandGoldColor: '#c29947',
+    borderColor: '#273830',
+    backgroundColor: '#e9edf0',
+  },
+  {
+    id: 'royal_blue',
+    label: 'أزرق ملكي',
+    primaryColor: '#1d4ed8',
+    brandGoldColor: '#c89d45',
+    borderColor: '#1e3a5f',
+    backgroundColor: '#edf1f7',
+  },
+  {
+    id: 'crimson_promo',
+    label: 'أحمر عروض',
+    primaryColor: '#b91c1c',
+    brandGoldColor: '#d97706',
+    borderColor: '#451a1a',
+    backgroundColor: '#f4efef',
+  },
+  {
+    id: 'navy_gold',
+    label: 'كحلي وذهبي',
+    primaryColor: '#1e293b',
+    brandGoldColor: '#d4a84f',
+    borderColor: '#1e293b',
+    backgroundColor: '#eef0f4',
+  },
+  {
+    id: 'burgundy_classic',
+    label: 'عنابي كلاسيكي',
+    primaryColor: '#7f1d1d',
+    brandGoldColor: '#d4a84f',
+    borderColor: '#3f1d1d',
+    backgroundColor: '#f3efef',
+  },
+  {
+    id: 'teal_modern',
+    label: 'تيل عصري',
+    primaryColor: '#0f766e',
+    brandGoldColor: '#c29947',
+    borderColor: '#164e63',
+    backgroundColor: '#ebf2f2',
+  },
+];
+
+const createBrandPosterStarterItems = (): PriceGroupItem[] => [
+  { id: crypto.randomUUID(), label: 'الصنف الأول', price: '14.00', unit: 'حبة', posterSection: 'top' },
+  { id: crypto.randomUUID(), label: 'الصنف الثاني', price: '18.50', unit: 'حبة', posterSection: 'top' },
+  { id: crypto.randomUUID(), label: 'الصنف الثالث', price: '22.00', unit: 'عبوة', posterSection: 'top' },
+  { id: crypto.randomUUID(), label: 'الصنف الرابع', price: '25.50', unit: 'عبوة', posterSection: 'top' },
+  { id: crypto.randomUUID(), label: 'عرض مميز 1', price: '39.95', unit: 'كرتون', posterSection: 'bottom' },
+  { id: crypto.randomUUID(), label: 'عرض مميز 2', price: '49.00', unit: 'كرتون', posterSection: 'bottom', topMiniTag: 'عرض خاص' },
+];
 
 const DEFAULT_STYLES: PriceGroupStyles = {
   primaryColor: '#006C35',
@@ -131,6 +201,15 @@ const DEFAULT_STYLES: PriceGroupStyles = {
   tickerText: 'أهلاً بكم — عروض وتخفيضات طازجة يومياً، الأسعار شاملة ضريبة القيمة المضافة 15%',
   slideDurationSec: 10,
   showBoardFooter: true,
+  brandName: 'اسم الشركة',
+  brandArabicName: 'اسم الشركة',
+  brandSubName: '',
+  posterTopBadge: 'عروض خاصة حصرية',
+  posterFooterText: 'جودة مضمونة وأسعار مميزة - الخيار الأمثل لعائلتك',
+  brandGoldColor: '#C29947',
+  showBrandRibbon: true,
+  posterShowImages: false,
+  posterColumns: 0,
 };
 
 const compressImageToDataUrl = (file: File, maxDim = 360): Promise<string> =>
@@ -789,205 +868,217 @@ export const PriceGroupManager: React.FC = () => {
     previewHeader: string;
     previewCardBg: string;
     previewAccent: string;
-    previewLayout: 'rows' | 'grid' | 'ledger';
+    previewLayout: 'rows' | 'grid' | 'ledger' | 'poster' | 'framed';
     isDark?: boolean;
   }> = [
     {
       id: 'dark_menu_board',
-      name: 'منيو شاشات داكن',
-      subtitle: 'مطاعم وبوفيهات TV',
+      name: 'منيو شاشات فاخر',
+      subtitle: 'أوبسيديان ونحاس دافئ للـ TV',
       category: 'tv_dark',
       icon: Tv,
-      previewBg: '#0f172a',
-      previewHeader: '#f59e0b',
-      previewCardBg: '#1e293b',
-      previewAccent: '#fbbf24',
+      previewBg: '#0c1220',
+      previewHeader: '#d99b38',
+      previewCardBg: '#161f33',
+      previewAccent: '#f5c26b',
       previewLayout: 'rows',
       isDark: true,
     },
     {
       id: 'neon_promo_tv',
-      name: 'عروض TV جريئة',
-      subtitle: 'شاشات خصومات حية',
+      name: 'عروض التلفاز الكبرى',
+      subtitle: 'بث عالي التباين للعروض',
       category: 'tv_dark',
       icon: Flame,
-      previewBg: '#0b0f19',
-      previewHeader: '#dc2626',
-      previewCardBg: '#171f30',
-      previewAccent: '#facc15',
+      previewBg: '#090d16',
+      previewHeader: '#c81e1e',
+      previewCardBg: '#141b2d',
+      previewAccent: '#f5b82e',
       previewLayout: 'grid',
       isDark: true,
     },
     {
       id: 'cafe_artisan',
-      name: 'كافيه ومخبوزات',
-      subtitle: 'إسبريسو دافئ وأنيق',
+      name: 'مقهى ومخبوزات راقية',
+      subtitle: 'إسبريسو محمص وكريم دافئ',
       category: 'tv_dark',
       icon: Coffee,
-      previewBg: '#1c1917',
-      previewHeader: '#d97706',
-      previewCardBg: '#292524',
-      previewAccent: '#fbbf24',
-      previewLayout: 'rows',
+      previewBg: '#181412',
+      previewHeader: '#c88a4b',
+      previewCardBg: '#241e1b',
+      previewAccent: '#e6b87d',
+      previewLayout: 'framed',
       isDark: true,
     },
     {
       id: 'electronics_sleek',
-      name: 'إلكترونيات وتقنية',
-      subtitle: 'تصميم فحمي حديث',
+      name: 'إلكترونيات ومعارض تقنية',
+      subtitle: 'تيتانيوم داكن ودقة هندسية',
       category: 'tv_dark',
       icon: Cpu,
       previewBg: '#09090b',
-      previewHeader: '#0284c7',
-      previewCardBg: '#18181b',
+      previewHeader: '#0ea5e9',
+      previewCardBg: '#141418',
       previewAccent: '#38bdf8',
       previewLayout: 'grid',
       isDark: true,
     },
     {
       id: 'elegant_gold',
-      name: 'ذهبي فاخر',
-      subtitle: 'كحلي ليلي وبريق ذهبي',
+      name: 'الملكي الذهبي الفاخر',
+      subtitle: 'كحلي ليلي وإطار ذهبي مزدوج',
       category: 'tv_dark',
       icon: Diamond,
-      previewBg: '#0f172a',
-      previewHeader: '#c5a059',
-      previewCardBg: '#172033',
-      previewAccent: '#eab308',
-      previewLayout: 'rows',
+      previewBg: '#0b1324',
+      previewHeader: '#c9a252',
+      previewCardBg: '#131f38',
+      previewAccent: '#e3c073',
+      previewLayout: 'framed',
       isDark: true,
     },
     {
+      id: 'brand_promo_poster',
+      name: 'بوستر عروض الشركات',
+      subtitle: 'قالب عروض فاخر يناسب جميع الشركات',
+      category: 'retail_promo',
+      icon: Award,
+      previewBg: '#e9edf0',
+      previewHeader: '#1f5f41',
+      previewCardBg: '#ffffff',
+      previewAccent: '#c29947',
+      previewLayout: 'poster',
+    },
+    {
       id: 'super_market',
-      name: 'سوبر ماركت',
-      subtitle: 'بطاقات عروض واضحة',
+      name: 'سوبر ماركت عصري',
+      subtitle: 'بطاقات عروض فاخرة وواضحة',
       category: 'retail_promo',
       icon: ShoppingBag,
-      previewBg: '#fff7ed',
-      previewHeader: '#ea580c',
+      previewBg: '#faf7f2',
+      previewHeader: '#c2410c',
       previewCardBg: '#ffffff',
-      previewAccent: '#dc2626',
+      previewAccent: '#b91c1c',
       previewLayout: 'grid',
     },
     {
       id: 'digital_punch',
       name: 'العروض القوية',
-      subtitle: 'شريط أسعار عالي التباين',
+      subtitle: 'أشرطة أسعار بارزة للعرض الفوري',
       category: 'retail_promo',
       icon: Zap,
-      previewBg: '#ffffff',
-      previewHeader: '#dc2626',
-      previewCardBg: '#f8fafc',
-      previewAccent: '#dc2626',
+      previewBg: '#f8fafc',
+      previewHeader: '#b91c1c',
+      previewCardBg: '#ffffff',
+      previewAccent: '#b91c1c',
       previewLayout: 'rows',
     },
     {
       id: 'butcher_frozen',
-      name: 'مجمدات ولحوم',
-      subtitle: 'أزرق جليدي للتبريد',
+      name: 'مبردات ولحوم وطازج',
+      subtitle: 'أزرق بحري ولمسة تبريد نقية',
       category: 'retail_promo',
       icon: Snowflake,
-      previewBg: '#f0f9ff',
+      previewBg: '#f2f7fb',
       previewHeader: '#0c2340',
       previewCardBg: '#ffffff',
-      previewAccent: '#0284c7',
+      previewAccent: '#0369a1',
       previewLayout: 'rows',
     },
     {
       id: 'wholesale_ledger',
-      name: 'جملة ومستودعات',
-      subtitle: 'جدول مؤسسي منسق',
+      name: 'قائمة الجملة والمستودعات',
+      subtitle: 'جدول مؤسسي سويسري منسق',
       category: 'retail_promo',
       icon: Table2,
       previewBg: '#ffffff',
       previewHeader: '#0f172a',
-      previewCardBg: '#f1f5f9',
+      previewCardBg: '#f8fafc',
       previewAccent: '#0f766e',
       previewLayout: 'ledger',
     },
     {
       id: 'minimal_kiosk',
-      name: 'كيوسك حديث',
-      subtitle: 'نظيف ومرتب للخدمة',
+      name: 'كيوسك الخدمة الذكي',
+      subtitle: 'بساطة اسكندنافية فائقة الوضوح',
       category: 'editorial',
       icon: Monitor,
-      previewBg: '#f8fafc',
-      previewHeader: '#0284c7',
+      previewBg: '#f6f8fb',
+      previewHeader: '#0369a1',
       previewCardBg: '#ffffff',
-      previewAccent: '#0284c7',
+      previewAccent: '#0369a1',
       previewLayout: 'rows',
     },
     {
       id: 'geometric_luxe',
-      name: 'الحديث النظيف',
-      subtitle: 'إطار تحريري متوازن',
+      name: 'المعماري الفاخر',
+      subtitle: 'إطار مزدوج وتوازن تحريري راقٍ',
       category: 'editorial',
       icon: Layout,
-      previewBg: '#ffffff',
-      previewHeader: '#006c35',
-      previewCardBg: '#f8fafc',
-      previewAccent: '#006c35',
-      previewLayout: 'rows',
+      previewBg: '#fdfdfb',
+      previewHeader: '#14532d',
+      previewCardBg: '#ffffff',
+      previewAccent: '#c29947',
+      previewLayout: 'framed',
     },
     {
       id: 'modern_grid',
-      name: 'الشبكة التقنية',
-      subtitle: 'خلايا مواصفات دقيقة',
+      name: 'الشبكة السويسرية',
+      subtitle: 'بطاقات مواصفات وأسعار دقيقة',
       category: 'editorial',
       icon: Grid,
-      previewBg: '#f8fafc',
-      previewHeader: '#2563eb',
+      previewBg: '#f5f7fa',
+      previewHeader: '#1d4ed8',
       previewCardBg: '#ffffff',
-      previewAccent: '#2563eb',
+      previewAccent: '#1d4ed8',
       previewLayout: 'grid',
     },
     {
       id: 'royal_minimal',
-      name: 'الكلاسيكي الفاخر',
-      subtitle: 'حواف مزدوجة وأنيقة',
+      name: 'الكلاسيكي الملكي',
+      subtitle: 'ورق عاجي وزخرفة برونزية راقية',
       category: 'editorial',
       icon: Crown,
-      previewBg: '#fffbeb',
-      previewHeader: '#92400e',
-      previewCardBg: '#fef3c7',
-      previewAccent: '#92400e',
-      previewLayout: 'rows',
+      previewBg: '#fbf7ee',
+      previewHeader: '#7c4a15',
+      previewCardBg: '#fffdf8',
+      previewAccent: '#9a6b2f',
+      previewLayout: 'framed',
     },
     {
       id: 'fresh_nature',
-      name: 'طبيعة طازجة',
-      subtitle: 'خضار وفواكه ومخبز',
+      name: 'الأسواق الطازجة',
+      subtitle: 'أخضر عضوي للخضار والمخبوزات',
       category: 'editorial',
       icon: Leaf,
-      previewBg: '#f0fdf4',
-      previewHeader: '#15803d',
+      previewBg: '#f4f8f4',
+      previewHeader: '#166534',
       previewCardBg: '#ffffff',
       previewAccent: '#15803d',
       previewLayout: 'rows',
     },
     {
       id: 'abstract_gradient',
-      name: 'الناعم العضوي',
-      subtitle: 'تدرج هادئ ومريح',
+      name: 'الهدوء العصري الناعم',
+      subtitle: 'بطاقات زجاجية وتدرج لؤلؤي هادئ',
       category: 'editorial',
       icon: Sparkles,
-      previewBg: '#ecfdf5',
-      previewHeader: '#059669',
+      previewBg: '#eef6f3',
+      previewHeader: '#047857',
       previewCardBg: '#ffffff',
-      previewAccent: '#059669',
+      previewAccent: '#0f766e',
       previewLayout: 'rows',
     },
     {
       id: 'ramadan_vibes',
-      name: 'رمضاني ومواسم',
-      subtitle: 'زخرفة هلالية راقية',
+      name: 'المواسم والأعياد الملكية',
+      subtitle: 'زخرفة هندسية وهلال ذهبي فاخر',
       category: 'editorial',
       icon: Moon,
-      previewBg: '#fefce8',
-      previewHeader: '#854d0e',
+      previewBg: '#fcf9f0',
+      previewHeader: '#7c4d12',
       previewCardBg: '#ffffff',
-      previewAccent: '#a16207',
-      previewLayout: 'rows',
+      previewAccent: '#b8862d',
+      previewLayout: 'framed',
     },
   ];
 
@@ -1003,52 +1094,52 @@ export const PriceGroupManager: React.FC = () => {
     setThemeId(newThemeId);
     const themeColorMap: Partial<Record<PriceGroupTheme, Partial<PriceGroupStyles>>> = {
       dark_menu_board: {
-        backgroundColor: '#0f172a',
+        backgroundColor: '#0c1220',
         textColor: '#f8fafc',
-        primaryColor: '#f59e0b',
+        primaryColor: '#d99b38',
         secondaryColor: '#334155',
-        priceColor: '#fbbf24',
-        borderColor: '#334155',
+        priceColor: '#f5c26b',
+        borderColor: '#25324a',
       },
       neon_promo_tv: {
-        backgroundColor: '#0b0f19',
-        textColor: '#ffffff',
-        primaryColor: '#dc2626',
-        secondaryColor: '#facc15',
-        priceColor: '#facc15',
-        borderColor: '#dc2626',
+        backgroundColor: '#090d16',
+        textColor: '#f8fafc',
+        primaryColor: '#c81e1e',
+        secondaryColor: '#f5b82e',
+        priceColor: '#f5b82e',
+        borderColor: '#991b1b',
       },
       cafe_artisan: {
-        backgroundColor: '#1c1917',
-        textColor: '#fef3c7',
-        primaryColor: '#d97706',
-        secondaryColor: '#b45309',
-        priceColor: '#fbbf24',
-        borderColor: '#44403c',
+        backgroundColor: '#181412',
+        textColor: '#f5ebd8',
+        primaryColor: '#c88a4b',
+        secondaryColor: '#8c5a2b',
+        priceColor: '#e6b87d',
+        borderColor: '#3e332c',
       },
       electronics_sleek: {
         backgroundColor: '#09090b',
         textColor: '#f4f4f5',
-        primaryColor: '#0284c7',
+        primaryColor: '#0ea5e9',
         secondaryColor: '#38bdf8',
         priceColor: '#38bdf8',
         borderColor: '#27272a',
       },
       elegant_gold: {
-        backgroundColor: '#0f172a',
-        textColor: '#f8fafc',
-        primaryColor: '#C5A059',
-        secondaryColor: '#C5A059',
-        priceColor: '#eab308',
-        borderColor: '#C5A059',
+        backgroundColor: '#0b1324',
+        textColor: '#f8f5ec',
+        primaryColor: '#c9a252',
+        secondaryColor: '#d8b76a',
+        priceColor: '#e3c073',
+        borderColor: '#c9a252',
       },
       butcher_frozen: {
-        backgroundColor: '#f0f9ff',
+        backgroundColor: '#f2f7fb',
         textColor: '#0c2340',
         primaryColor: '#0c2340',
         secondaryColor: '#0284c7',
         priceColor: '#0369a1',
-        borderColor: '#0284c7',
+        borderColor: '#bae6fd',
       },
       wholesale_ledger: {
         backgroundColor: '#ffffff',
@@ -1059,160 +1150,214 @@ export const PriceGroupManager: React.FC = () => {
         borderColor: '#cbd5e1',
       },
       super_market: {
-        backgroundColor: '#fff7ed',
+        backgroundColor: '#faf7f2',
         textColor: '#1e293b',
-        primaryColor: '#ea580c',
-        secondaryColor: '#f59e0b',
-        priceColor: '#dc2626',
-        borderColor: '#ea580c',
+        primaryColor: '#c2410c',
+        secondaryColor: '#ea580c',
+        priceColor: '#b91c1c',
+        borderColor: '#fed7aa',
       },
       digital_punch: {
-        backgroundColor: '#ffffff',
-        textColor: '#0f172a',
-        primaryColor: '#dc2626',
-        secondaryColor: '#f59e0b',
-        priceColor: '#dc2626',
-        borderColor: '#dc2626',
-      },
-      minimal_kiosk: {
         backgroundColor: '#f8fafc',
         textColor: '#0f172a',
-        primaryColor: '#0284c7',
-        secondaryColor: '#38bdf8',
-        priceColor: '#0284c7',
+        primaryColor: '#b91c1c',
+        secondaryColor: '#d97706',
+        priceColor: '#b91c1c',
+        borderColor: '#cbd5e1',
+      },
+      minimal_kiosk: {
+        backgroundColor: '#f6f8fb',
+        textColor: '#0f172a',
+        primaryColor: '#0369a1',
+        secondaryColor: '#0ea5e9',
+        priceColor: '#0369a1',
         borderColor: '#e2e8f0',
       },
       modern_grid: {
-        backgroundColor: '#f8fafc',
+        backgroundColor: '#f5f7fa',
         textColor: '#0f172a',
-        primaryColor: '#2563eb',
+        primaryColor: '#1d4ed8',
         secondaryColor: '#64748b',
-        priceColor: '#2563eb',
+        priceColor: '#1d4ed8',
         borderColor: '#cbd5e1',
       },
       royal_minimal: {
-        backgroundColor: '#fffbeb',
-        textColor: '#451a03',
-        primaryColor: '#92400e',
-        secondaryColor: '#d97706',
-        priceColor: '#92400e',
-        borderColor: '#b45309',
+        backgroundColor: '#fbf7ee',
+        textColor: '#3b2410',
+        primaryColor: '#7c4a15',
+        secondaryColor: '#b8862d',
+        priceColor: '#7c4a15',
+        borderColor: '#9a6b2f',
       },
       fresh_nature: {
-        backgroundColor: '#f0fdf4',
-        textColor: '#052e16',
-        primaryColor: '#15803d',
-        secondaryColor: '#84cc16',
+        backgroundColor: '#f4f8f4',
+        textColor: '#14331d',
+        primaryColor: '#166534',
+        secondaryColor: '#65a30d',
         priceColor: '#15803d',
-        borderColor: '#16a34a',
+        borderColor: '#bbf7d0',
       },
       abstract_gradient: {
-        backgroundColor: '#ecfdf5',
-        textColor: '#064e3b',
-        primaryColor: '#059669',
-        secondaryColor: '#10b981',
+        backgroundColor: '#eef6f3',
+        textColor: '#0f2922',
+        primaryColor: '#047857',
+        secondaryColor: '#0f766e',
         priceColor: '#047857',
         borderColor: '#a7f3d0',
       },
       ramadan_vibes: {
-        backgroundColor: '#fefce8',
-        textColor: '#422006',
-        primaryColor: '#854d0e',
-        secondaryColor: '#ca8a04',
-        priceColor: '#854d0e',
-        borderColor: '#ca8a04',
+        backgroundColor: '#fcf9f0',
+        textColor: '#3b240c',
+        primaryColor: '#7c4d12',
+        secondaryColor: '#b8862d',
+        priceColor: '#7c4d12',
+        borderColor: '#b8862d',
       },
       geometric_luxe: {
-        backgroundColor: '#ffffff',
+        backgroundColor: '#fdfdfb',
         textColor: '#0f172a',
-        primaryColor: '#006C35',
-        secondaryColor: '#C5A059',
-        priceColor: '#006C35',
-        borderColor: '#006C35',
+        primaryColor: '#14532d',
+        secondaryColor: '#c29947',
+        priceColor: '#14532d',
+        borderColor: '#14532d',
+      },
+      brand_promo_poster: {
+        backgroundColor: '#e9edf0',
+        textColor: '#1f2937',
+        primaryColor: '#1f5f41',
+        secondaryColor: '#c29947',
+        priceColor: '#1f2937',
+        borderColor: '#273830',
+        aspectMode: 'a4_portrait',
       },
     };
 
     const nextColors = themeColorMap[newThemeId];
     if (nextColors) {
-      setStyles((prev) => ({ ...prev, ...nextColors }));
+      setStyles((prev) => ({
+        ...prev,
+        ...nextColors,
+        ...(newThemeId === 'brand_promo_poster'
+          ? {
+              brandName:
+                prev.brandName && prev.brandName !== 'Tanmiah'
+                  ? prev.brandName
+                  : currentBoard?.title || 'اسم الشركة',
+              brandArabicName:
+                prev.brandArabicName && prev.brandArabicName !== 'التنمية'
+                  ? prev.brandArabicName
+                  : 'اسم الشركة',
+              brandSubName:
+                prev.brandSubName && prev.brandSubName !== 'TANMIAH'
+                  ? prev.brandSubName
+                  : '',
+              posterTopBadge: prev.posterTopBadge || 'عروض خاصة حصرية',
+              posterFooterText:
+                prev.posterFooterText && !prev.posterFooterText.includes('التنمية')
+                  ? prev.posterFooterText
+                  : 'جودة مضمونة وأسعار مميزة - الخيار الأمثل لعائلتك',
+              brandGoldColor: prev.brandGoldColor || '#c29947',
+              showBrandRibbon: prev.showBrandRibbon ?? true,
+              posterShowImages: prev.posterShowImages ?? false,
+              posterColumns: prev.posterColumns ?? 0,
+            }
+          : {}),
+      }));
     } else if (DARK_THEME_IDS.includes(themeId)) {
       setStyles((prev) => ({
         ...prev,
         backgroundColor: '#ffffff',
         textColor: '#0f172a',
-        primaryColor: '#006C35',
-        secondaryColor: '#C5A059',
-        priceColor: '#006C35',
-        borderColor: '#006C35',
+        primaryColor: '#14532d',
+        secondaryColor: '#c29947',
+        priceColor: '#14532d',
+        borderColor: '#14532d',
       }));
+    }
+
+    if (newThemeId === 'brand_promo_poster') {
+      setBoardsPerPage(1);
+      setAutoFitEnabled(true);
+      setBoards((prev) =>
+        prev.map((b, idx) =>
+          idx === safeBoardIdx && b.items.length === 0
+            ? {
+                ...b,
+                title: b.title || 'عروض خاصة حصرية',
+                subtitle: b.subtitle || 'جودة مضمونة وأسعار مميزة - الخيار الأمثل لعائلتك',
+                items: createBrandPosterStarterItems(),
+              }
+            : b
+        )
+      );
     }
   };
 
   const colorPresets = [
     {
-      name: 'أخضر كلاسيكي',
+      name: 'زمردي وذهبي',
       colors: {
-        primaryColor: '#006C35',
-        secondaryColor: '#C5A059',
-        backgroundColor: '#ffffff',
+        primaryColor: '#14532d',
+        secondaryColor: '#c29947',
+        backgroundColor: '#fdfdfb',
         textColor: '#0f172a',
-        priceColor: '#006C35',
-        borderColor: '#006C35',
+        priceColor: '#14532d',
+        borderColor: '#14532d',
       },
     },
     {
-      name: 'شاشة داكنة ذهبي',
+      name: 'ليلي فاخر ذهبي',
       colors: {
-        primaryColor: '#f59e0b',
-        secondaryColor: '#475569',
-        backgroundColor: '#0f172a',
-        textColor: '#f8fafc',
-        priceColor: '#fbbf24',
-        borderColor: '#334155',
+        primaryColor: '#c9a252',
+        secondaryColor: '#d8b76a',
+        backgroundColor: '#0b1324',
+        textColor: '#f8f5ec',
+        priceColor: '#e3c073',
+        borderColor: '#c9a252',
       },
     },
     {
-      name: 'أزرق جليدي',
+      name: 'بحري وجليدي',
       colors: {
         primaryColor: '#0c2340',
         secondaryColor: '#0284c7',
-        backgroundColor: '#f0f9ff',
+        backgroundColor: '#f2f7fb',
         textColor: '#0c2340',
         priceColor: '#0369a1',
-        borderColor: '#0284c7',
+        borderColor: '#bae6fd',
       },
     },
     {
-      name: 'إسبريسو دافئ',
+      name: 'إسبريسو وبرونز',
       colors: {
-        primaryColor: '#d97706',
-        secondaryColor: '#78350f',
-        backgroundColor: '#1c1917',
-        textColor: '#fef3c7',
-        priceColor: '#fbbf24',
-        borderColor: '#44403c',
+        primaryColor: '#c88a4b',
+        secondaryColor: '#8c5a2b',
+        backgroundColor: '#181412',
+        textColor: '#f5ebd8',
+        priceColor: '#e6b87d',
+        borderColor: '#3e332c',
       },
     },
     {
-      name: 'عروض حمراء',
+      name: 'قرمزي عروض',
       colors: {
-        primaryColor: '#dc2626',
-        secondaryColor: '#f97316',
-        backgroundColor: '#ffffff',
+        primaryColor: '#b91c1c',
+        secondaryColor: '#d97706',
+        backgroundColor: '#faf7f2',
         textColor: '#1e293b',
-        priceColor: '#dc2626',
-        borderColor: '#dc2626',
+        priceColor: '#b91c1c',
+        borderColor: '#fecaca',
       },
     },
     {
-      name: 'شاشة ليل أحمر',
+      name: 'تيتانيوم وتقني',
       colors: {
-        primaryColor: '#ef4444',
-        secondaryColor: '#facc15',
-        backgroundColor: '#0b0f19',
-        textColor: '#ffffff',
-        priceColor: '#facc15',
-        borderColor: '#ef4444',
+        primaryColor: '#0ea5e9',
+        secondaryColor: '#38bdf8',
+        backgroundColor: '#09090b',
+        textColor: '#f4f4f5',
+        priceColor: '#38bdf8',
+        borderColor: '#27272a',
       },
     },
   ];
@@ -1359,8 +1504,8 @@ export const PriceGroupManager: React.FC = () => {
     editable?: boolean;
   }) => {
     const canEdit = Boolean(editable && !isExportingPng && inlineEditEnabled);
-    const isPortraitScreen = aspectMode === 'screen_9_16';
-    const scale = isSmall ? 0.75 : isPortraitScreen ? 0.92 : 1;
+    const isPortraitScreen = aspectMode === 'screen_9_16' || aspectMode === 'a4_portrait';
+    const scale = isSmall ? 0.75 : aspectMode === 'screen_9_16' ? 0.92 : 1;
     const cols = Math.max(1, Math.min(3, s.columns || 1));
     const gridColsClass =
       cols === 3 ? 'grid-cols-3' : cols === 2 ? 'grid-cols-2' : 'grid-cols-1';
@@ -1735,23 +1880,23 @@ export const PriceGroupManager: React.FC = () => {
       if (!s.showClock && !s.showTicker && !showVatNotice) return null;
       return (
         <div
-          className="mt-auto pt-3 border-t flex items-center justify-between gap-3 relative z-10 shrink-0 flex-wrap"
+          className="mt-auto pt-3 border-t flex items-center justify-between gap-4 relative z-10 shrink-0 flex-wrap"
           style={{
-            borderColor: darkSurface ? 'rgba(255,255,255,0.14)' : `${s.primaryColor}28`,
+            borderColor: darkSurface ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.1)',
           }}
         >
           {s.showTicker && s.tickerText ? (
             <div className="flex items-center gap-2.5 flex-1 min-w-[180px]">
               <span
-                className="px-2 py-0.5 rounded text-[11px] font-black text-white shrink-0"
+                className="px-2 py-0.5 rounded-md text-[10px] font-black text-white shrink-0 tracking-wide"
                 style={{ backgroundColor: s.primaryColor }}
               >
-                إعلان
+                تنويه
               </span>
               <p
-                className="font-bold truncate"
+                className="font-semibold truncate opacity-90"
                 style={{
-                  fontSize: `${Math.max(12, 13.5 * scale)}px`,
+                  fontSize: `${Math.max(11.5, 13 * scale)}px`,
                   color: s.textColor,
                 }}
               >
@@ -1760,7 +1905,7 @@ export const PriceGroupManager: React.FC = () => {
             </div>
           ) : (
             <div
-              className="text-[11px] font-bold opacity-75 truncate flex-1 min-w-0"
+              className="text-[11px] font-medium opacity-60 truncate flex-1 min-w-0"
               style={{ color: s.textColor }}
             >
               {board.subtitle && !board.subtitle.includes('ضريبة القيمة المضافة')
@@ -1769,14 +1914,10 @@ export const PriceGroupManager: React.FC = () => {
             </div>
           )}
 
-          <div className="flex items-center gap-3 shrink-0 mr-auto">
+          <div className="flex items-center gap-4 shrink-0 mr-auto">
             {showVatNotice && (
               <div
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-black whitespace-nowrap ${
-                  darkSurface
-                    ? 'bg-white/10 border-white/20'
-                    : 'bg-slate-900/[0.04] border-slate-900/15'
-                }`}
+                className="inline-flex items-center gap-1.5 font-semibold whitespace-nowrap opacity-80"
                 style={{
                   fontSize: `${Math.max(10.5, 11.5 * scale)}px`,
                   color: s.textColor,
@@ -1787,19 +1928,19 @@ export const PriceGroupManager: React.FC = () => {
                   style={{ color: s.primaryColor }}
                   className="shrink-0"
                 />
-                <span>الأسعار شاملة ضريبة القيمة المضافة (15%)</span>
+                <span>الأسعار شاملة ضريبة القيمة المضافة 15%</span>
               </div>
             )}
 
-            {s.showClock && aspectMode !== 'a4_landscape' && (
+            {s.showClock && aspectMode !== 'a4_landscape' && aspectMode !== 'a4_portrait' && (
               <div
-                className="flex items-center gap-1.5 font-black tabular-nums font-mono shrink-0 opacity-85"
+                className="flex items-center gap-1.5 font-black tabular-nums font-mono shrink-0 opacity-90"
                 style={{
-                  fontSize: `${Math.max(13, 15 * scale)}px`,
+                  fontSize: `${Math.max(13, 14.5 * scale)}px`,
                   color: s.textColor,
                 }}
               >
-                <Clock size={14 * scale} style={{ color: s.primaryColor }} />
+                <Clock size={13.5 * scale} style={{ color: s.primaryColor }} />
                 <span>{timeStr}</span>
               </div>
             )}
@@ -1808,19 +1949,38 @@ export const PriceGroupManager: React.FC = () => {
       );
     };
 
-    // Theme 1: dark_menu_board (منيو شاشات داكن - مطاعم وكافيهات TV)
+    // Theme 1: dark_menu_board (منيو شاشات فاخر - أوبسيديان ونحاس دافئ)
     if (themeId === 'dark_menu_board') {
+      const bg = s.backgroundColor || '#0c1220';
       return (
         <div
           className="w-full h-full flex flex-col relative text-right overflow-hidden"
           style={{
             padding: `${s.padding * scale}px`,
-            backgroundColor: s.backgroundColor || '#0f172a',
-            border: `${s.borderWidth * scale}px solid ${s.borderColor || '#334155'}`,
-            borderTop: `${Math.max(6, s.borderWidth * scale * 1.3)}px solid ${s.primaryColor}`,
+            backgroundColor: bg,
+            backgroundImage: `
+              radial-gradient(ellipse at 88% 8%, ${s.primaryColor}24 0%, transparent 48%),
+              radial-gradient(ellipse at 12% 94%, ${s.primaryColor}12 0%, transparent 45%),
+              linear-gradient(160deg, rgba(255,255,255,0.03) 0%, transparent 55%)
+            `,
           }}
         >
-          <div className="flex items-center justify-between gap-4 pb-4 mb-5 border-b border-white/15 shrink-0">
+          {/* Subtle Architectural Brass Inset Frame */}
+          <div
+            className="absolute inset-3 rounded-2xl pointer-events-none"
+            style={{ border: `1px solid ${s.primaryColor}38` }}
+          />
+          <div
+            className="absolute top-0 inset-x-0 h-1.5 pointer-events-none"
+            style={{
+              background: `linear-gradient(90deg, transparent 5%, ${s.primaryColor} 50%, transparent 95%)`,
+            }}
+          />
+
+          <div
+            className="flex items-center justify-between gap-5 pb-4 mb-5 border-b relative z-10 shrink-0"
+            style={{ borderColor: `${s.primaryColor}30` }}
+          >
             <div className="min-w-0 flex-1">
               {renderTitle(
                 'font-black tracking-tight leading-tight text-balance',
@@ -1828,7 +1988,7 @@ export const PriceGroupManager: React.FC = () => {
                 true
               )}
               {renderSubtitle(
-                'font-semibold mt-1 opacity-75',
+                'font-medium mt-1.5 opacity-75',
                 {
                   fontSize: `${Math.max(12, s.itemFontSize * scale * 0.65)}px`,
                   color: s.textColor,
@@ -1837,17 +1997,19 @@ export const PriceGroupManager: React.FC = () => {
               )}
             </div>
             {showLogo && logoUrl && (
-              <img
-                src={logoUrl}
-                alt="شعار المتجر"
-                referrerPolicy="no-referrer"
-                className={`${isSmall ? 'h-12' : 'h-16'} object-contain shrink-0`}
-              />
+              <div className="p-2 rounded-xl bg-white/[0.06] border border-white/10 shrink-0">
+                <img
+                  src={logoUrl}
+                  alt="شعار المتجر"
+                  referrerPolicy="no-referrer"
+                  className={`${isSmall ? 'h-11' : 'h-14'} object-contain`}
+                />
+              </div>
             )}
           </div>
 
           <div
-            className={`flex-1 grid ${gridColsClass} gap-x-8 gap-y-2.5 content-start overflow-hidden`}
+            className={`flex-1 grid ${gridColsClass} gap-x-8 gap-y-2.5 content-start overflow-hidden relative z-10`}
           >
             {board.items.length === 0 ? (
               renderEmptyState(true)
@@ -1855,12 +2017,26 @@ export const PriceGroupManager: React.FC = () => {
               board.items.map((item, idx) => (
                 <div
                   key={item.id}
-                  className={`group/row flex items-center justify-between gap-3 py-2.5 px-3.5 rounded-lg border transition-colors ${
-                    item.isOffer
-                      ? 'border-amber-400/45 bg-amber-500/10'
-                      : 'border-white/10 bg-white/[0.03]'
-                  }`}
+                  className="group/row flex items-center justify-between gap-3 py-2.5 px-4 rounded-xl border transition-colors"
+                  style={{
+                    backgroundColor: item.isOffer
+                      ? `${s.primaryColor}1a`
+                      : 'rgba(255,255,255,0.035)',
+                    borderColor: item.isOffer
+                      ? `${s.primaryColor}70`
+                      : 'rgba(255,255,255,0.08)',
+                  }}
                 >
+                  <span
+                    className="font-mono font-bold tabular-nums opacity-45 shrink-0 select-none"
+                    style={{
+                      fontSize: `${Math.max(11, 12.5 * scale)}px`,
+                      color: s.primaryColor,
+                    }}
+                  >
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start gap-2">
                       <div className="flex-1 min-w-0">
@@ -1870,14 +2046,14 @@ export const PriceGroupManager: React.FC = () => {
                           {
                             fontSize: `${s.itemFontSize * scale}px`,
                             color: s.textColor,
-                            lineHeight: 1.3,
+                            lineHeight: 1.32,
                           },
                           true
                         )}
                       </div>
                       {renderItemBadge(
                         item,
-                        'px-2 py-0.5 rounded text-[10px] font-black text-slate-950 shrink-0 mt-1',
+                        'px-2 py-0.5 rounded-md text-[10px] font-black text-slate-950 shrink-0 mt-1',
                         { backgroundColor: s.primaryColor },
                         'عرض'
                       )}
@@ -1886,7 +2062,7 @@ export const PriceGroupManager: React.FC = () => {
                       <div className="flex-1 min-w-0">
                         {renderItemUnit(
                           item,
-                          'text-xs opacity-65 font-medium',
+                          'text-xs opacity-60 font-medium',
                           { color: s.textColor },
                           true
                         )}
@@ -1894,6 +2070,12 @@ export const PriceGroupManager: React.FC = () => {
                       {renderRowHoverActions(item, idx, board.items.length, true)}
                     </div>
                   </div>
+
+                  <div
+                    className="hidden sm:block w-8 border-b border-dotted opacity-30 shrink-0"
+                    style={{ borderColor: s.primaryColor }}
+                  />
+
                   {renderPriceBlock(item, s, scale, {
                     priceColorOverride: item.isOffer ? '#fb923c' : s.priceColor,
                     currencyColorOverride: s.textColor,
@@ -1913,43 +2095,53 @@ export const PriceGroupManager: React.FC = () => {
       );
     }
 
-    // Theme 2: neon_promo_tv (عروض TV جريئة)
+    // Theme 2: neon_promo_tv (عروض التلفاز الكبرى - بث عالي التباين)
     if (themeId === 'neon_promo_tv') {
+      const bg = s.backgroundColor || '#090d16';
       return (
         <div
           className="w-full h-full flex flex-col relative text-right overflow-hidden"
           style={{
             padding: `${s.padding * scale}px`,
-            backgroundColor: s.backgroundColor || '#0b0f19',
-            border: `${s.borderWidth * scale}px solid ${s.primaryColor}`,
+            backgroundColor: bg,
+            backgroundImage: `
+              radial-gradient(ellipse at 92% 0%, ${s.primaryColor}38 0%, transparent 50%),
+              radial-gradient(ellipse at 8% 100%, ${s.secondaryColor || '#f5b82e'}18 0%, transparent 45%)
+            `,
           }}
         >
+          {/* Broadcast Executive Header Banner */}
           <div
-            className="flex items-center justify-between gap-4 px-5 py-4 rounded-xl mb-5 shrink-0"
-            style={{ backgroundColor: s.primaryColor }}
+            className="flex items-center justify-between gap-5 px-6 py-4 rounded-2xl mb-5 shrink-0 relative overflow-hidden shadow-[0_12px_28px_rgba(0,0,0,0.35)]"
+            style={{
+              background: `linear-gradient(125deg, ${s.primaryColor} 0%, ${s.primaryColor}cc 68%, #0f172a 100%)`,
+              borderBottom: `3px solid ${s.secondaryColor || '#f5b82e'}`,
+            }}
           >
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 relative z-10">
               {renderTitle(
-                'font-black text-white leading-tight text-balance',
+                'font-black text-white leading-tight tracking-tight text-balance',
                 { fontSize: `${s.titleFontSize * scale}px` },
                 true
               )}
-              {renderSubtitle('text-white/90 font-bold text-sm mt-1', undefined, true)}
+              {renderSubtitle('text-white/85 font-semibold text-sm mt-1', undefined, true)}
             </div>
             {showLogo && logoUrl && (
-              <img
-                src={logoUrl}
-                alt="شعار المتجر"
-                referrerPolicy="no-referrer"
-                className={`${isSmall ? 'h-12' : 'h-16'} object-contain bg-white/95 p-1.5 rounded-lg shrink-0`}
-              />
+              <div className="bg-white/95 p-2 rounded-xl shadow-md shrink-0 relative z-10">
+                <img
+                  src={logoUrl}
+                  alt="شعار المتجر"
+                  referrerPolicy="no-referrer"
+                  className={`${isSmall ? 'h-11' : 'h-14'} object-contain`}
+                />
+              </div>
             )}
           </div>
 
           <div
             className={`flex-1 grid ${
               cols === 1 ? 'grid-cols-2' : gridColsClass
-            } gap-3.5 content-start overflow-hidden`}
+            } gap-4 content-start overflow-hidden relative z-10`}
           >
             {board.items.length === 0 ? (
               renderEmptyState(true)
@@ -1957,12 +2149,23 @@ export const PriceGroupManager: React.FC = () => {
               board.items.map((item, idx) => (
                 <div
                   key={item.id}
-                  className="group/row rounded-xl border overflow-hidden flex flex-col justify-between bg-white/[0.05]"
+                  className="group/row rounded-2xl border overflow-hidden flex flex-col justify-between shadow-[0_8px_22px_rgba(0,0,0,0.28)]"
                   style={{
-                    borderColor: item.isOffer ? s.secondaryColor : 'rgba(255,255,255,0.14)',
+                    background: 'linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.025) 100%)',
+                    borderColor: item.isOffer
+                      ? s.secondaryColor || '#f5b82e'
+                      : 'rgba(255,255,255,0.1)',
                   }}
                 >
-                  <div className="p-3.5 flex flex-col gap-1.5">
+                  <div
+                    className="h-1 w-full"
+                    style={{
+                      background: item.isOffer
+                        ? s.secondaryColor || '#f5b82e'
+                        : `linear-gradient(90deg, ${s.primaryColor}, transparent)`,
+                    }}
+                  />
+                  <div className="p-4 flex flex-col gap-1.5 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         {renderItemLabel(
@@ -1978,16 +2181,16 @@ export const PriceGroupManager: React.FC = () => {
                       </div>
                       {renderItemBadge(
                         item,
-                        'px-2 py-0.5 rounded text-[10px] font-black text-slate-950 shrink-0',
-                        { backgroundColor: s.secondaryColor || '#facc15' },
-                        'عرض'
+                        'px-2.5 py-0.5 rounded-md text-[10px] font-black text-slate-950 shrink-0',
+                        { backgroundColor: s.secondaryColor || '#f5b82e' },
+                        'عرض خاص'
                       )}
                     </div>
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2 mt-auto">
                       <div className="flex-1 min-w-0">
                         {renderItemUnit(
                           item,
-                          'text-xs opacity-70 font-semibold',
+                          'text-xs opacity-65 font-medium',
                           { color: s.textColor },
                           true
                         )}
@@ -1996,16 +2199,19 @@ export const PriceGroupManager: React.FC = () => {
                     </div>
                   </div>
                   <div
-                    className="px-3.5 py-2 flex justify-end border-t"
+                    className="px-4 py-2.5 flex justify-end items-center border-t"
                     style={{
-                      borderColor: 'rgba(255,255,255,0.1)',
-                      backgroundColor: item.isOffer ? `${s.primaryColor}30` : 'rgba(0,0,0,0.22)',
+                      borderColor: 'rgba(255,255,255,0.08)',
+                      backgroundColor: item.isOffer
+                        ? `${s.primaryColor}38`
+                        : 'rgba(0,0,0,0.34)',
                     }}
                   >
                     {renderPriceBlock(item, s, scale, {
-                      priceColorOverride: s.priceColor || '#facc15',
+                      priceColorOverride: s.priceColor || '#f5b82e',
                       currencyColorOverride: s.textColor,
                       fontMono: true,
+                      priceBoost: 1.04,
                       boardId: board.id,
                       canEdit,
                       darkSurface: true,
@@ -2022,56 +2228,74 @@ export const PriceGroupManager: React.FC = () => {
       );
     }
 
-    // Theme 3: cafe_artisan (كافيه ومخبوزات)
+    // Theme 3: cafe_artisan (مقهى ومخبوزات راقية - إسبريسو محمص وكريم دافئ)
     if (themeId === 'cafe_artisan') {
+      const bg = s.backgroundColor || '#181412';
       return (
         <div
           className="w-full h-full flex flex-col relative text-right overflow-hidden"
           style={{
-            padding: `${s.padding * scale}px`,
-            backgroundColor: s.backgroundColor || '#1c1917',
-            border: `${s.borderWidth * scale}px solid ${s.borderColor || '#44403c'}`,
+            padding: `${(s.padding + 6) * scale}px`,
+            backgroundColor: bg,
+            backgroundImage: `
+              radial-gradient(ellipse at 50% 0%, ${s.primaryColor}1d 0%, transparent 58%),
+              radial-gradient(ellipse at 50% 100%, rgba(0,0,0,0.35) 0%, transparent 60%)
+            `,
           }}
         >
+          {/* Artisan Double Hairline Frame */}
           <div
-            className="flex items-center justify-between gap-4 pb-4 mb-5 border-b-2 shrink-0"
-            style={{ borderColor: s.primaryColor }}
-          >
-            <div className="flex items-center gap-3.5 min-w-0 flex-1">
-              <div
-                className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0"
-                style={{ backgroundColor: `${s.primaryColor}22`, color: s.primaryColor }}
-              >
-                <Coffee size={24 * scale} />
-              </div>
-              <div className="min-w-0 flex-1">
-                {renderTitle(
-                  'font-black leading-tight text-balance',
-                  { fontSize: `${s.titleFontSize * scale}px`, color: s.primaryColor },
-                  true
-                )}
-                {renderSubtitle(
-                  'font-semibold opacity-80 mt-0.5',
-                  {
-                    fontSize: `${Math.max(12, s.itemFontSize * scale * 0.65)}px`,
-                    color: s.textColor,
-                  },
-                  true
-                )}
-              </div>
-            </div>
+            className="absolute inset-3.5 rounded-xl pointer-events-none"
+            style={{ border: `1px solid ${s.primaryColor}45` }}
+          />
+          <div
+            className="absolute inset-5 rounded-lg pointer-events-none"
+            style={{ border: `1px solid ${s.primaryColor}20` }}
+          />
+
+          <div className="flex flex-col items-center text-center pb-4 mb-5 relative z-10 shrink-0">
             {showLogo && logoUrl && (
               <img
                 src={logoUrl}
                 alt="شعار المتجر"
                 referrerPolicy="no-referrer"
-                className={`${isSmall ? 'h-12' : 'h-16'} object-contain shrink-0`}
+                className={`${isSmall ? 'h-11' : 'h-14'} object-contain mb-2.5`}
               />
             )}
+            <div className="w-full max-w-[88%]">
+              {renderTitle(
+                'font-black leading-tight text-center text-balance',
+                { fontSize: `${s.titleFontSize * scale}px`, color: s.primaryColor },
+                true
+              )}
+              {renderSubtitle(
+                'font-medium opacity-75 mt-1 text-center',
+                {
+                  fontSize: `${Math.max(12, s.itemFontSize * scale * 0.65)}px`,
+                  color: s.textColor,
+                },
+                true
+              )}
+            </div>
+            <div className="flex items-center gap-3 mt-3 w-48">
+              <div
+                className="h-px flex-1"
+                style={{
+                  background: `linear-gradient(90deg, transparent, ${s.primaryColor})`,
+                }}
+              />
+              <Coffee size={16 * scale} style={{ color: s.primaryColor }} className="shrink-0" />
+              <div
+                className="h-px flex-1"
+                style={{
+                  background: `linear-gradient(90deg, ${s.primaryColor}, transparent)`,
+                }}
+              />
+            </div>
           </div>
 
           <div
-            className={`flex-1 grid ${gridColsClass} gap-x-8 gap-y-3 content-start overflow-hidden`}
+            className={`flex-1 grid ${gridColsClass} gap-x-10 gap-y-3 px-3 content-start overflow-hidden relative z-10`}
           >
             {board.items.length === 0 ? (
               renderEmptyState(true)
@@ -2080,7 +2304,7 @@ export const PriceGroupManager: React.FC = () => {
                 <div
                   key={item.id}
                   className="group/row flex items-baseline gap-3 py-2 border-b"
-                  style={{ borderColor: 'rgba(254,243,199,0.1)' }}
+                  style={{ borderColor: 'rgba(245,235,216,0.09)' }}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start gap-2">
@@ -2094,7 +2318,7 @@ export const PriceGroupManager: React.FC = () => {
                       </div>
                       {renderItemBadge(
                         item,
-                        'px-1.5 py-0.5 rounded text-[10px] font-black text-stone-950 shrink-0 mt-1',
+                        'px-2 py-0.5 rounded-md text-[10px] font-black text-stone-950 shrink-0 mt-1',
                         { backgroundColor: s.primaryColor },
                         'مميز'
                       )}
@@ -2103,7 +2327,7 @@ export const PriceGroupManager: React.FC = () => {
                       <div className="flex-1 min-w-0">
                         {renderItemUnit(
                           item,
-                          'text-xs opacity-65',
+                          'text-xs opacity-60 font-medium',
                           { color: s.textColor },
                           true
                         )}
@@ -2112,11 +2336,11 @@ export const PriceGroupManager: React.FC = () => {
                     </div>
                   </div>
                   <div
-                    className="w-6 sm:w-12 border-b border-dotted opacity-35 shrink-0"
+                    className="w-8 sm:w-14 border-b border-dotted opacity-40 shrink-0"
                     style={{ borderColor: s.primaryColor }}
                   />
                   {renderPriceBlock(item, s, scale, {
-                    priceColorOverride: s.priceColor || '#fbbf24',
+                    priceColorOverride: s.priceColor || '#e6b87d',
                     currencyColorOverride: s.textColor,
                     fontMono: true,
                     boardId: board.id,
@@ -2134,60 +2358,80 @@ export const PriceGroupManager: React.FC = () => {
       );
     }
 
-    // Theme 4: electronics_sleek (إلكترونيات وتقنية)
+    // Theme 4: electronics_sleek (إلكترونيات ومعارض تقنية - تيتانيوم ودقة هندسية)
     if (themeId === 'electronics_sleek') {
+      const bg = s.backgroundColor || '#09090b';
       return (
         <div
           className="w-full h-full flex flex-col relative text-right overflow-hidden"
           style={{
             padding: `${s.padding * scale}px`,
-            backgroundColor: s.backgroundColor || '#09090b',
-            border: `${s.borderWidth * scale}px solid ${s.borderColor || '#27272a'}`,
+            backgroundColor: bg,
+            backgroundImage: `
+              radial-gradient(ellipse at 50% -10%, ${s.primaryColor}22 0%, transparent 55%)
+            `,
           }}
         >
+          {/* Precision Top Specular Beam */}
+          <div
+            className="absolute top-0 inset-x-0 h-[2px] pointer-events-none"
+            style={{
+              background: `linear-gradient(90deg, transparent 8%, ${s.primaryColor} 50%, transparent 92%)`,
+            }}
+          />
           {s.showGeometricPattern !== false && (
             <div
-              className="absolute inset-0 opacity-[0.06] pointer-events-none"
+              className="absolute inset-0 opacity-[0.045] pointer-events-none"
               style={{
-                backgroundImage: `radial-gradient(${s.secondaryColor || '#38bdf8'} 1px, transparent 1px)`,
-                backgroundSize: '20px 20px',
+                backgroundImage: `linear-gradient(${s.secondaryColor || '#38bdf8'} 1px, transparent 1px), linear-gradient(90deg, ${s.secondaryColor || '#38bdf8'} 1px, transparent 1px)`,
+                backgroundSize: '36px 36px',
               }}
             />
           )}
 
           <div
-            className="flex items-center justify-between gap-4 pb-4 mb-5 border-b relative z-10 shrink-0"
-            style={{ borderColor: 'rgba(255,255,255,0.12)' }}
+            className="flex items-center justify-between gap-5 pb-4 mb-5 border-b relative z-10 shrink-0"
+            style={{ borderColor: 'rgba(255,255,255,0.1)' }}
           >
             <div className="min-w-0 flex-1">
-              {renderTitle(
-                'font-black tracking-tight leading-tight text-balance',
-                { fontSize: `${s.titleFontSize * scale}px`, color: s.textColor },
-                true
-              )}
-              {renderSubtitle(
-                'font-semibold mt-1',
-                {
-                  fontSize: `${Math.max(12, s.itemFontSize * scale * 0.65)}px`,
-                  color: s.secondaryColor || '#38bdf8',
-                },
-                true
-              )}
+              <div className="flex items-center gap-3">
+                <div
+                  className="w-1.5 self-stretch rounded-full shrink-0"
+                  style={{ backgroundColor: s.primaryColor }}
+                />
+                <div className="min-w-0 flex-1">
+                  {renderTitle(
+                    'font-black tracking-tight leading-tight text-balance',
+                    { fontSize: `${s.titleFontSize * scale}px`, color: s.textColor },
+                    true
+                  )}
+                  {renderSubtitle(
+                    'font-medium mt-1',
+                    {
+                      fontSize: `${Math.max(12, s.itemFontSize * scale * 0.65)}px`,
+                      color: s.secondaryColor || '#38bdf8',
+                    },
+                    true
+                  )}
+                </div>
+              </div>
             </div>
             {showLogo && logoUrl && (
-              <img
-                src={logoUrl}
-                alt="شعار المتجر"
-                referrerPolicy="no-referrer"
-                className={`${isSmall ? 'h-12' : 'h-16'} object-contain shrink-0`}
-              />
+              <div className="p-2 rounded-xl bg-white/[0.05] border border-white/10 shrink-0">
+                <img
+                  src={logoUrl}
+                  alt="شعار المتجر"
+                  referrerPolicy="no-referrer"
+                  className={`${isSmall ? 'h-11' : 'h-14'} object-contain`}
+                />
+              </div>
             )}
           </div>
 
           <div
             className={`flex-1 grid ${
               cols === 1 ? 'grid-cols-2' : gridColsClass
-            } gap-3 relative z-10 content-start overflow-hidden`}
+            } gap-3.5 relative z-10 content-start overflow-hidden`}
           >
             {board.items.length === 0 ? (
               renderEmptyState(true)
@@ -2195,12 +2439,17 @@ export const PriceGroupManager: React.FC = () => {
               board.items.map((item, idx) => (
                 <div
                   key={item.id}
-                  className="group/row p-3.5 rounded-lg border bg-zinc-900/80 flex flex-col justify-between"
+                  className="group/row rounded-2xl border flex flex-col justify-between overflow-hidden relative"
                   style={{
-                    borderColor: item.isOffer ? s.primaryColor : 'rgba(255,255,255,0.1)',
+                    background:
+                      'linear-gradient(165deg, rgba(39,39,42,0.75) 0%, rgba(20,20,24,0.92) 100%)',
+                    borderColor: item.isOffer ? `${s.primaryColor}bb` : 'rgba(255,255,255,0.09)',
+                    boxShadow: item.isOffer
+                      ? `0 0 0 1px ${s.primaryColor}35, 0 8px 20px rgba(0,0,0,0.3)`
+                      : '0 6px 16px rgba(0,0,0,0.22)',
                   }}
                 >
-                  <div className="flex flex-col gap-1.5 mb-2.5">
+                  <div className="p-4 flex flex-col gap-1.5 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         {renderItemLabel(
@@ -2215,12 +2464,12 @@ export const PriceGroupManager: React.FC = () => {
                       </div>
                       {renderItemBadge(
                         item,
-                        'px-2 py-0.5 rounded text-[10px] font-black text-white shrink-0',
+                        'px-2 py-0.5 rounded-md text-[10px] font-black text-white shrink-0',
                         { backgroundColor: s.primaryColor },
                         'عرض'
                       )}
                     </div>
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2 mt-auto">
                       <div className="flex-1 min-w-0">
                         {renderItemUnit(
                           item,
@@ -2232,7 +2481,13 @@ export const PriceGroupManager: React.FC = () => {
                       {renderRowHoverActions(item, idx, board.items.length, true)}
                     </div>
                   </div>
-                  <div className="flex justify-end pt-2 border-t border-zinc-800">
+                  <div
+                    className="flex justify-end items-center px-4 py-2.5 border-t"
+                    style={{
+                      borderColor: 'rgba(255,255,255,0.07)',
+                      backgroundColor: 'rgba(0,0,0,0.28)',
+                    }}
+                  >
                     {renderPriceBlock(item, s, scale, {
                       priceColorOverride: s.priceColor || '#38bdf8',
                       currencyColorOverride: s.textColor,
@@ -2253,49 +2508,65 @@ export const PriceGroupManager: React.FC = () => {
       );
     }
 
-    // Theme 5: butcher_frozen (مجمدات ولحوم ودواجن)
+    // Theme 5: butcher_frozen (مبردات ولحوم وطازج - أزرق بحري ولمسة تبريد نقية)
     if (themeId === 'butcher_frozen') {
+      const bg = s.backgroundColor || '#f2f7fb';
+      const accent = s.secondaryColor || '#0284c7';
       return (
         <div
           className="w-full h-full flex flex-col relative text-right overflow-hidden"
           style={{
             padding: `${s.padding * scale}px`,
-            backgroundColor: s.backgroundColor || '#f0f9ff',
-            border: `${s.borderWidth * scale}px solid ${s.borderColor || '#0284c7'}`,
+            backgroundColor: bg,
+            backgroundImage: `
+              radial-gradient(ellipse at 10% 10%, rgba(255,255,255,0.9) 0%, transparent 50%),
+              radial-gradient(ellipse at 90% 90%, ${accent}14 0%, transparent 50%)
+            `,
           }}
         >
+          {/* Clean Top Glacial Trim */}
           <div
-            className="flex items-center justify-between gap-4 px-5 py-4 rounded-xl mb-5 shrink-0 text-white"
-            style={{ backgroundColor: s.primaryColor || '#0c2340' }}
+            className="absolute top-0 inset-x-0 h-1.5 pointer-events-none"
+            style={{ background: `linear-gradient(90deg, ${s.primaryColor}, ${accent})` }}
+          />
+
+          <div
+            className="flex items-center justify-between gap-4 px-6 py-4 rounded-2xl mb-5 shrink-0 text-white shadow-[0_10px_24px_rgba(12,35,64,0.16)]"
+            style={{
+              background: `linear-gradient(125deg, ${s.primaryColor || '#0c2340'} 0%, #153b63 100%)`,
+              borderBottom: `2px solid ${accent}`,
+            }}
           >
-            <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="flex items-center gap-3.5 min-w-0 flex-1">
               <div
-                className="w-11 h-11 rounded-lg flex items-center justify-center shrink-0 bg-white/15"
+                className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-white/10 border border-white/15"
                 style={{ color: '#bae6fd' }}
               >
-                <Snowflake size={22 * scale} />
+                <Snowflake size={21 * scale} />
               </div>
               <div className="min-w-0 flex-1">
                 {renderTitle(
-                  'font-black leading-tight text-balance',
+                  'font-black leading-tight tracking-tight text-balance',
                   { fontSize: `${s.titleFontSize * scale}px` },
                   true
                 )}
-                {renderSubtitle('text-sky-100/85 font-semibold text-xs mt-0.5', undefined, true)}
+                {renderSubtitle('text-sky-100/80 font-medium text-xs mt-1', undefined, true)}
               </div>
             </div>
             {showLogo && logoUrl && (
-              <img
-                src={logoUrl}
-                alt="شعار المتجر"
-                referrerPolicy="no-referrer"
-                className={`${isSmall ? 'h-11' : 'h-14'} object-contain bg-white p-1 rounded-lg shrink-0`}
-              />
+              <div className="bg-white p-1.5 rounded-xl shadow-sm shrink-0">
+                <img
+                  src={logoUrl}
+                  alt="شعار المتجر"
+                  referrerPolicy="no-referrer"
+                  className={`${isSmall ? 'h-10' : 'h-13'} object-contain`}
+                />
+              </div>
             )}
           </div>
 
           <div
-            className={`flex-1 grid ${gridColsClass} gap-2.5 content-start overflow-hidden`}
+            className={`flex-1 grid ${gridColsClass} gap-3 content-start overflow-hidden relative z-10`}
           >
             {board.items.length === 0 ? (
               renderEmptyState(false)
@@ -2303,12 +2574,12 @@ export const PriceGroupManager: React.FC = () => {
               board.items.map((item, idx) => (
                 <div
                   key={item.id}
-                  className="group/row flex items-center justify-between gap-3 bg-white px-4 py-2.5 rounded-lg border"
+                  className="group/row flex items-stretch justify-between bg-white rounded-2xl border overflow-hidden shadow-[0_3px_12px_rgba(12,35,64,0.05)]"
                   style={{
-                    borderColor: item.isOffer ? '#ef4444' : '#bae6fd',
+                    borderColor: item.isOffer ? '#dc2626' : '#d8e9f5',
                   }}
                 >
-                  <div className="flex-1 min-w-0">
+                  <div className="flex-1 min-w-0 px-4 py-3 flex flex-col justify-center">
                     <div className="flex items-start gap-2">
                       <div className="flex-1 min-w-0">
                         {renderItemLabel(
@@ -2317,23 +2588,23 @@ export const PriceGroupManager: React.FC = () => {
                           {
                             fontSize: `${s.itemFontSize * scale}px`,
                             color: s.textColor,
-                            lineHeight: 1.3,
+                            lineHeight: 1.32,
                           },
                           false
                         )}
                       </div>
                       {renderItemBadge(
                         item,
-                        'px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-black shrink-0 mt-1',
+                        'px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-black shrink-0 mt-1',
                         undefined,
-                        'عرض'
+                        'عرض طازج'
                       )}
                     </div>
                     <div className="flex items-center justify-between gap-2 mt-0.5">
                       <div className="flex-1 min-w-0">
                         {renderItemUnit(
                           item,
-                          'text-xs font-semibold text-sky-700/80',
+                          'text-xs font-semibold text-sky-700/75',
                           undefined,
                           false
                         )}
@@ -2341,7 +2612,13 @@ export const PriceGroupManager: React.FC = () => {
                       {renderRowHoverActions(item, idx, board.items.length, false)}
                     </div>
                   </div>
-                  <div className="shrink-0 pl-1">
+                  <div
+                    className="px-4 py-2.5 flex items-center justify-center shrink-0 border-r"
+                    style={{
+                      backgroundColor: item.isOffer ? '#fef2f2' : '#f0f7fc',
+                      borderColor: item.isOffer ? '#fecaca' : '#dcecf7',
+                    }}
+                  >
                     {renderPriceBlock(item, s, scale, {
                       fontMono: true,
                       boardId: board.id,
@@ -2360,7 +2637,7 @@ export const PriceGroupManager: React.FC = () => {
       );
     }
 
-    // Theme 6: wholesale_ledger (جملة ومستودعات - جدول مؤسسي عالي الكثافة)
+    // Theme 6: wholesale_ledger (قائمة الجملة والمستودعات - جدول مؤسسي سويسري)
     if (themeId === 'wholesale_ledger') {
       return (
         <div
@@ -2368,21 +2645,26 @@ export const PriceGroupManager: React.FC = () => {
           style={{
             padding: `${s.padding * scale}px`,
             backgroundColor: s.backgroundColor || '#ffffff',
-            border: `${s.borderWidth * scale}px solid ${s.borderColor || '#cbd5e1'}`,
           }}
         >
+          {/* Authoritative Executive Top Rule */}
           <div
-            className="flex items-center justify-between gap-4 pb-3.5 mb-4 border-b-2 shrink-0"
-            style={{ borderColor: s.primaryColor }}
+            className="absolute top-0 inset-x-0 h-2 pointer-events-none"
+            style={{ backgroundColor: s.primaryColor }}
+          />
+
+          <div
+            className="flex items-center justify-between gap-5 pb-4 mb-5 border-b relative z-10 shrink-0"
+            style={{ borderColor: '#e2e8f0' }}
           >
             <div className="min-w-0 flex-1">
               {renderTitle(
-                'font-black leading-tight text-balance',
+                'font-black leading-tight tracking-tight text-balance',
                 { fontSize: `${s.titleFontSize * scale}px`, color: s.primaryColor },
                 false
               )}
               {renderSubtitle(
-                'font-semibold opacity-70 mt-0.5',
+                'font-medium opacity-65 mt-1',
                 {
                   fontSize: `${Math.max(12, s.itemFontSize * scale * 0.62)}px`,
                   color: s.textColor,
@@ -2404,16 +2686,19 @@ export const PriceGroupManager: React.FC = () => {
             renderEmptyState(false)
           ) : (
             <div
-              className="flex-1 rounded-lg border overflow-hidden flex flex-col"
-              style={{ borderColor: '#e2e8f0' }}
+              className="flex-1 rounded-xl border overflow-hidden flex flex-col shadow-[0_2px_10px_rgba(15,23,42,0.04)]"
+              style={{ borderColor: '#cbd5e1' }}
             >
               {cols === 1 && (
                 <div
-                  className="px-4 py-2 text-[11px] font-black text-white flex items-center justify-between shrink-0"
+                  className="px-4 py-2.5 text-[11px] font-black text-white flex items-center justify-between shrink-0"
                   style={{ backgroundColor: s.primaryColor }}
                 >
-                  <span>الصنف والوحدة</span>
-                  <span>السعر (شامل ضريبة القيمة المضافة 15%)</span>
+                  <div className="flex items-center gap-3">
+                    <span className="w-6 text-center opacity-70">#</span>
+                    <span>بيان الصنف والوحدة</span>
+                  </div>
+                  <span>السعر (شامل الضريبة 15%)</span>
                 </div>
               )}
               <div
@@ -2422,10 +2707,13 @@ export const PriceGroupManager: React.FC = () => {
                 {board.items.map((item, idx) => (
                   <div
                     key={item.id}
-                    className={`group/row flex items-center justify-between gap-3 px-4 py-2 ${
+                    className={`group/row flex items-center justify-between gap-3 px-4 py-2.5 ${
                       idx % 2 === 1 ? 'bg-slate-50/90' : 'bg-white'
                     }`}
                   >
+                    <span className="w-6 text-center font-mono text-[11px] font-bold text-slate-400 tabular-nums shrink-0">
+                      {String(idx + 1).padStart(2, '0')}
+                    </span>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start gap-2">
                         <div className="min-w-0 flex-1">
@@ -2441,7 +2729,7 @@ export const PriceGroupManager: React.FC = () => {
                         </div>
                         {renderItemBadge(
                           item,
-                          'px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-black shrink-0 mt-1',
+                          'px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-black shrink-0 mt-1',
                           undefined,
                           'عرض'
                         )}
@@ -2477,38 +2765,46 @@ export const PriceGroupManager: React.FC = () => {
       );
     }
 
-    // Theme 7: minimal_kiosk (كيوسك حديث)
+    // Theme 7: minimal_kiosk (كيوسك الخدمة الذكي - بساطة اسكندنافية)
     if (themeId === 'minimal_kiosk') {
+      const bg = s.backgroundColor || '#f6f8fb';
       return (
         <div
           className="w-full h-full flex flex-col relative text-right overflow-hidden"
           style={{
             padding: `${s.padding * scale}px`,
-            backgroundColor: s.backgroundColor || '#f8fafc',
-            border: `${s.borderWidth * scale}px solid ${s.borderColor || '#e2e8f0'}`,
+            backgroundColor: bg,
           }}
         >
+          {/* Minimalist Hairline Top Accent */}
           <div
-            className="flex items-center justify-between gap-4 pb-4 mb-5 border-b-2 shrink-0"
-            style={{ borderColor: s.primaryColor }}
+            className="absolute top-0 inset-x-0 h-1 pointer-events-none"
+            style={{ backgroundColor: s.primaryColor }}
+          />
+
+          <div
+            className="flex items-center justify-between gap-5 pb-4 mb-5 border-b shrink-0"
+            style={{ borderColor: 'rgba(15,23,42,0.08)' }}
           >
             <div className="flex items-center gap-4 min-w-0 flex-1">
               {showLogo && logoUrl && (
-                <img
-                  src={logoUrl}
-                  alt="شعار المتجر"
-                  referrerPolicy="no-referrer"
-                  className={`${isSmall ? 'h-12' : 'h-16'} object-contain shrink-0`}
-                />
+                <div className="p-2 rounded-2xl bg-white border border-slate-200/80 shadow-xs shrink-0">
+                  <img
+                    src={logoUrl}
+                    alt="شعار المتجر"
+                    referrerPolicy="no-referrer"
+                    className={`${isSmall ? 'h-10' : 'h-13'} object-contain`}
+                  />
+                </div>
               )}
               <div className="min-w-0 flex-1">
                 {renderTitle(
-                  'font-black tracking-tight text-balance',
+                  'font-black tracking-tight leading-tight text-balance',
                   { fontSize: `${s.titleFontSize * scale}px`, color: s.textColor },
                   false
                 )}
                 {renderSubtitle(
-                  'font-semibold opacity-65 mt-0.5',
+                  'font-medium opacity-60 mt-1',
                   {
                     fontSize: `${Math.max(12, s.itemFontSize * scale * 0.65)}px`,
                     color: s.textColor,
@@ -2519,10 +2815,10 @@ export const PriceGroupManager: React.FC = () => {
             </div>
             {s.showClock && (
               <div
-                className="px-3.5 py-1.5 rounded-lg font-black tabular-nums font-mono text-white shrink-0"
+                className="px-4 py-2 rounded-xl font-black tabular-nums font-mono text-white shrink-0 shadow-sm"
                 style={{
                   backgroundColor: s.primaryColor,
-                  fontSize: `${Math.max(13, 16 * scale)}px`,
+                  fontSize: `${Math.max(13, 15.5 * scale)}px`,
                 }}
               >
                 {timeStr}
@@ -2531,7 +2827,7 @@ export const PriceGroupManager: React.FC = () => {
           </div>
 
           <div
-            className={`flex-1 grid ${gridColsClass} gap-2.5 content-start overflow-hidden`}
+            className={`flex-1 grid ${gridColsClass} gap-3 content-start overflow-hidden`}
           >
             {board.items.length === 0 ? (
               renderEmptyState(false)
@@ -2539,14 +2835,17 @@ export const PriceGroupManager: React.FC = () => {
               board.items.map((item, idx) => (
                 <div
                   key={item.id}
-                  className="group/row flex items-center justify-between gap-4 bg-white px-4 py-3 rounded-lg border border-slate-200/90"
+                  className="group/row flex items-center justify-between gap-4 bg-white px-5 py-3.5 rounded-2xl border border-slate-200/75 shadow-[0_2px_10px_rgba(15,23,42,0.035)]"
+                  style={{
+                    borderColor: item.isOffer ? `${s.primaryColor}80` : undefined,
+                  }}
                 >
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start gap-2">
                       <div className="flex-1 min-w-0">
                         {renderItemLabel(
                           item,
-                          'font-extrabold break-words',
+                          'font-bold break-words',
                           {
                             fontSize: `${s.itemFontSize * scale}px`,
                             color: s.textColor,
@@ -2557,8 +2856,8 @@ export const PriceGroupManager: React.FC = () => {
                       </div>
                       {renderItemBadge(
                         item,
-                        'px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-black shrink-0 mt-1',
-                        undefined,
+                        'px-2 py-0.5 rounded-md text-white text-[10px] font-black shrink-0 mt-1',
+                        { backgroundColor: s.primaryColor },
                         'عرض'
                       )}
                     </div>
@@ -2566,7 +2865,7 @@ export const PriceGroupManager: React.FC = () => {
                       <div className="flex-1 min-w-0">
                         {renderItemUnit(
                           item,
-                          'text-xs font-medium text-slate-500',
+                          'text-xs font-medium text-slate-400',
                           undefined,
                           false
                         )}
@@ -2591,43 +2890,68 @@ export const PriceGroupManager: React.FC = () => {
       );
     }
 
-    // Theme 8: geometric_luxe (الحديث النظيف)
+    // Theme 8: geometric_luxe (المعماري الفاخر - إطار مزدوج وتوازن تحريري راقٍ)
     if (themeId === 'geometric_luxe') {
+      const bg = s.backgroundColor || '#fdfdfb';
+      const accent = s.secondaryColor || '#c29947';
       return (
         <div
-          className="w-full h-full flex flex-col relative text-right overflow-hidden bg-white"
+          className="w-full h-full flex flex-col relative text-right overflow-hidden"
           style={{
-            padding: `${s.padding * scale}px`,
-            border: `${s.borderWidth * scale}px solid ${s.borderColor || s.primaryColor}`,
-            backgroundColor: s.backgroundColor,
+            padding: `${(s.padding + 8) * scale}px`,
+            backgroundColor: bg,
           }}
         >
+          {/* Architectural Double Inset Hairline Frame */}
+          <div
+            className="absolute inset-3 rounded-xl pointer-events-none"
+            style={{ border: `1.5px solid ${s.borderColor || s.primaryColor}` }}
+          />
           {s.showGeometricPattern !== false && (
-            <div
-              className="absolute inset-3 border pointer-events-none opacity-25"
-              style={{ borderColor: s.secondaryColor }}
-            />
+            <>
+              <div
+                className="absolute inset-4.5 rounded-lg pointer-events-none"
+                style={{ border: `1px solid ${accent}65` }}
+              />
+              <div
+                className="absolute top-3 right-3 w-3.5 h-3.5 border-t-2 border-r-2 pointer-events-none"
+                style={{ borderColor: accent }}
+              />
+              <div
+                className="absolute top-3 left-3 w-3.5 h-3.5 border-t-2 border-l-2 pointer-events-none"
+                style={{ borderColor: accent }}
+              />
+              <div
+                className="absolute bottom-3 right-3 w-3.5 h-3.5 border-b-2 border-r-2 pointer-events-none"
+                style={{ borderColor: accent }}
+              />
+              <div
+                className="absolute bottom-3 left-3 w-3.5 h-3.5 border-b-2 border-l-2 pointer-events-none"
+                style={{ borderColor: accent }}
+              />
+            </>
           )}
+
           <div
             className="flex flex-col items-center mb-5 pb-4 border-b relative z-10 shrink-0"
-            style={{ borderColor: `${s.secondaryColor}45` }}
+            style={{ borderColor: `${accent}45` }}
           >
             {showLogo && logoUrl ? (
               <img
                 src={logoUrl}
                 alt="شعار المتجر"
                 referrerPolicy="no-referrer"
-                className={`${isSmall ? 'h-12' : 'h-18'} object-contain mb-3`}
+                className={`${isSmall ? 'h-11' : 'h-15'} object-contain mb-3`}
               />
             ) : null}
-            <div className="w-full max-w-[90%]">
+            <div className="w-full max-w-[88%]">
               {renderTitle(
                 'font-black text-center tracking-tight text-balance',
-                { fontSize: `${s.titleFontSize * scale * 1.02}px`, color: s.textColor },
+                { fontSize: `${s.titleFontSize * scale * 1.02}px`, color: s.primaryColor },
                 false
               )}
               {renderSubtitle(
-                'font-semibold opacity-65 mt-1 text-center',
+                'font-medium opacity-65 mt-1 text-center',
                 {
                   fontSize: `${Math.max(12, s.itemFontSize * scale * 0.65)}px`,
                   color: s.textColor,
@@ -2635,9 +2959,14 @@ export const PriceGroupManager: React.FC = () => {
                 false
               )}
             </div>
+            <div
+              className="w-20 h-[2px] rounded-full mt-3"
+              style={{ backgroundColor: accent }}
+            />
           </div>
+
           <div
-            className={`flex-1 grid ${gridColsClass} gap-x-8 gap-y-2 content-start overflow-hidden relative z-10`}
+            className={`flex-1 grid ${gridColsClass} gap-x-10 gap-y-2 px-3 content-start overflow-hidden relative z-10`}
           >
             {board.items.length === 0 ? (
               renderEmptyState(false)
@@ -2645,7 +2974,7 @@ export const PriceGroupManager: React.FC = () => {
               board.items.map((item, idx) => (
                 <div
                   key={item.id}
-                  className="group/row flex items-center justify-between py-2.5 px-2 border-b gap-3"
+                  className="group/row flex items-center justify-between py-2.5 px-1 border-b gap-3"
                   style={{ borderColor: 'rgba(15,23,42,0.08)' }}
                 >
                   <div className="flex-1 min-w-0 pl-2">
@@ -2664,8 +2993,8 @@ export const PriceGroupManager: React.FC = () => {
                       </div>
                       {renderItemBadge(
                         item,
-                        'px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-black shrink-0 mt-1',
-                        undefined,
+                        'px-2 py-0.5 rounded-md text-white text-[10px] font-black shrink-0 mt-1',
+                        { backgroundColor: s.primaryColor },
                         'عرض خاص'
                       )}
                     </div>
@@ -2673,7 +3002,7 @@ export const PriceGroupManager: React.FC = () => {
                       <div className="flex-1 min-w-0">
                         {renderItemUnit(
                           item,
-                          'text-xs opacity-60 font-medium block',
+                          'text-xs opacity-55 font-medium block',
                           { color: s.textColor },
                           false
                         )}
@@ -2697,56 +3026,61 @@ export const PriceGroupManager: React.FC = () => {
       );
     }
 
-    // Theme 9: modern_grid (الشبكة التقنية)
+    // Theme 9: modern_grid (الشبكة السويسرية - بطاقات مواصفات وأسعار دقيقة)
     if (themeId === 'modern_grid') {
+      const bg = s.backgroundColor || '#f5f7fa';
       return (
         <div
           className="w-full h-full flex flex-col relative text-right overflow-hidden"
           style={{
             padding: `${s.padding * scale}px`,
-            border: `${s.borderWidth * scale}px solid ${s.borderColor || s.primaryColor}`,
-            backgroundColor: s.backgroundColor,
+            backgroundColor: bg,
           }}
         >
           {s.showGeometricPattern !== false && (
             <div
-              className="absolute inset-0 opacity-[0.04] pointer-events-none"
+              className="absolute inset-0 opacity-[0.035] pointer-events-none"
               style={{
                 backgroundImage: `linear-gradient(${s.primaryColor} 1px, transparent 1px), linear-gradient(90deg, ${s.primaryColor} 1px, transparent 1px)`,
-                backgroundSize: '28px 28px',
+                backgroundSize: '32px 32px',
               }}
             />
           )}
+
           <div
-            className="flex justify-between items-end gap-4 mb-5 border-b-2 pb-3.5 relative z-10 shrink-0"
-            style={{ borderColor: s.primaryColor }}
+            className="flex justify-between items-center gap-4 mb-5 border-b pb-4 relative z-10 shrink-0"
+            style={{ borderColor: 'rgba(15,23,42,0.1)' }}
           >
-            <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-3.5 min-w-0 flex-1">
               <div
-                className="px-5 py-2 inline-block rounded-md max-w-full"
+                className="w-1.5 self-stretch rounded-full shrink-0"
                 style={{ backgroundColor: s.primaryColor }}
-              >
+              />
+              <div className="min-w-0 flex-1">
                 {renderTitle(
-                  'font-black text-white tracking-tight',
-                  { fontSize: `${s.titleFontSize * scale * 0.85}px` },
-                  true
+                  'font-black tracking-tight leading-tight text-balance',
+                  { fontSize: `${s.titleFontSize * scale}px`, color: s.textColor },
+                  false
+                )}
+                {renderSubtitle(
+                  'text-xs font-semibold opacity-65 mt-1',
+                  { color: s.textColor },
+                  false
                 )}
               </div>
-              {renderSubtitle(
-                'text-xs font-bold opacity-65 mt-1.5',
-                { color: s.textColor },
-                false
-              )}
             </div>
             {showLogo && logoUrl ? (
-              <img
-                src={logoUrl}
-                alt="شعار المتجر"
-                referrerPolicy="no-referrer"
-                className={`${isSmall ? 'h-12' : 'h-16'} object-contain shrink-0`}
-              />
+              <div className="p-2 rounded-xl bg-white border border-slate-200/80 shadow-xs shrink-0">
+                <img
+                  src={logoUrl}
+                  alt="شعار المتجر"
+                  referrerPolicy="no-referrer"
+                  className={`${isSmall ? 'h-10' : 'h-13'} object-contain`}
+                />
+              </div>
             ) : null}
           </div>
+
           <div
             className={`flex-1 grid ${
               cols === 1 ? 'grid-cols-2' : gridColsClass
@@ -2758,17 +3092,21 @@ export const PriceGroupManager: React.FC = () => {
               board.items.map((item, idx) => (
                 <div
                   key={item.id}
-                  className="group/row border p-3.5 flex flex-col justify-between bg-white rounded-lg"
-                  style={{ borderColor: item.isOffer ? '#ef4444' : '#cbd5e1' }}
+                  className="group/row border flex flex-col justify-between bg-white rounded-2xl overflow-hidden shadow-[0_4px_14px_rgba(15,23,42,0.04)]"
+                  style={{ borderColor: item.isOffer ? '#dc2626' : '#e2e8f0' }}
                 >
-                  <div className="flex flex-col gap-1.5 mb-2.5">
+                  <div
+                    className="h-1 w-full"
+                    style={{ backgroundColor: item.isOffer ? '#dc2626' : s.primaryColor }}
+                  />
+                  <div className="p-4 flex flex-col gap-1.5 flex-1">
                     <div className="flex justify-between items-start gap-2">
                       <div className="min-w-0 flex-1">
                         {renderItemLabel(
                           item,
                           'font-bold leading-snug break-words',
                           {
-                            fontSize: `${s.itemFontSize * scale * 0.9}px`,
+                            fontSize: `${s.itemFontSize * scale * 0.92}px`,
                             color: s.textColor,
                           },
                           false
@@ -2776,12 +3114,12 @@ export const PriceGroupManager: React.FC = () => {
                       </div>
                       {renderItemBadge(
                         item,
-                        'bg-red-600 text-white text-[10px] font-black px-2 py-0.5 rounded shrink-0',
+                        'bg-red-600 text-white text-[10px] font-black px-2 py-0.5 rounded-md shrink-0',
                         undefined,
                         'عرض'
                       )}
                     </div>
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2 mt-auto">
                       <div className="flex-1 min-w-0">
                         {renderItemUnit(
                           item,
@@ -2794,8 +3132,8 @@ export const PriceGroupManager: React.FC = () => {
                     </div>
                   </div>
                   <div
-                    className="flex justify-end mt-auto pt-2.5 border-t"
-                    style={{ borderColor: 'rgba(15,23,42,0.08)' }}
+                    className="flex justify-end items-center px-4 py-2.5 border-t bg-slate-50/70"
+                    style={{ borderColor: 'rgba(15,23,42,0.06)' }}
                   >
                     {renderPriceBlock(item, s, scale, {
                       fontMono: true,
@@ -2814,34 +3152,47 @@ export const PriceGroupManager: React.FC = () => {
       );
     }
 
-    // Theme 10: royal_minimal (الكلاسيكي الفاخر)
+    // Theme 10: royal_minimal (الكلاسيكي الملكي - ورق عاجي وزخرفة برونزية راقية)
     if (themeId === 'royal_minimal') {
+      const bg = s.backgroundColor || '#fbf7ee';
+      const bronze = s.borderColor || s.primaryColor || '#9a6b2f';
       return (
         <div
-          className="w-full h-full flex flex-col relative text-right overflow-hidden rounded-[1.25rem]"
+          className="w-full h-full flex flex-col relative text-right overflow-hidden"
           style={{
-            padding: `${s.padding * scale}px`,
-            border: `${s.borderWidth * scale}px double ${s.borderColor || s.primaryColor}`,
-            backgroundColor: s.backgroundColor,
+            padding: `${(s.padding + 10) * scale}px`,
+            backgroundColor: bg,
+            backgroundImage:
+              'radial-gradient(ellipse at 50% 0%, rgba(184,134,45,0.08) 0%, transparent 60%)',
           }}
         >
+          {/* Classic Double Heritage Frame + Corner Ornaments */}
+          <div
+            className="absolute inset-3.5 rounded-2xl pointer-events-none"
+            style={{ border: `1.5px solid ${bronze}` }}
+          />
+          <div
+            className="absolute inset-5 rounded-xl pointer-events-none"
+            style={{ border: `1px solid ${bronze}45` }}
+          />
+
           <div className="flex flex-col items-center mb-6 relative z-10 shrink-0">
             {showLogo && logoUrl ? (
               <img
                 src={logoUrl}
                 alt="شعار المتجر"
                 referrerPolicy="no-referrer"
-                className={`${isSmall ? 'h-12' : 'h-18'} object-contain mb-3`}
+                className={`${isSmall ? 'h-11' : 'h-15'} object-contain mb-3`}
               />
             ) : null}
-            <div className="w-full max-w-[90%]">
+            <div className="w-full max-w-[88%]">
               {renderTitle(
-                'font-black text-center text-balance',
-                { fontSize: `${s.titleFontSize * scale * 1.02}px`, color: s.textColor },
+                'font-black text-center tracking-wide text-balance',
+                { fontSize: `${s.titleFontSize * scale * 1.02}px`, color: s.primaryColor },
                 false
               )}
               {renderSubtitle(
-                'font-semibold opacity-70 mt-1 text-center',
+                'font-medium opacity-70 mt-1 text-center',
                 {
                   fontSize: `${Math.max(12, s.itemFontSize * scale * 0.65)}px`,
                   color: s.textColor,
@@ -2849,20 +3200,36 @@ export const PriceGroupManager: React.FC = () => {
                 false
               )}
             </div>
-            <div className="flex items-center gap-3 mt-3 w-1/2 mx-auto opacity-75">
-              <div className="h-[1.5px] flex-1" style={{ backgroundColor: s.secondaryColor }} />
-              <div className="w-2.5 h-2.5 rotate-45" style={{ backgroundColor: s.primaryColor }} />
-              <div className="h-[1.5px] flex-1" style={{ backgroundColor: s.secondaryColor }} />
+            <div className="flex items-center gap-3.5 mt-3.5 w-52 mx-auto">
+              <div
+                className="h-px flex-1"
+                style={{ background: `linear-gradient(90deg, transparent, ${bronze})` }}
+              />
+              <div
+                className="w-2.5 h-2.5 rotate-45 shrink-0"
+                style={{ backgroundColor: s.primaryColor }}
+              />
+              <div
+                className="h-px flex-1"
+                style={{ background: `linear-gradient(90deg, ${bronze}, transparent)` }}
+              />
             </div>
           </div>
-          <div className={`flex-1 grid ${gridColsClass} gap-x-8 gap-y-4 px-3 relative z-10 content-start overflow-hidden`}>
+
+          <div
+            className={`flex-1 grid ${gridColsClass} gap-x-10 gap-y-3.5 px-4 relative z-10 content-start overflow-hidden`}
+          >
             {board.items.length === 0 ? (
               renderEmptyState(false)
             ) : (
               board.items.map((item, idx) => (
-                <div key={item.id} className="group/row flex items-baseline w-full gap-3">
+                <div
+                  key={item.id}
+                  className="group/row flex items-baseline w-full gap-3 py-1.5 border-b"
+                  style={{ borderColor: `${bronze}20` }}
+                >
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-1.5">
+                    <div className="flex items-start gap-2">
                       <div className="min-w-0 flex-1">
                         {renderItemLabel(
                           item,
@@ -2871,12 +3238,18 @@ export const PriceGroupManager: React.FC = () => {
                           false
                         )}
                       </div>
+                      {renderItemBadge(
+                        item,
+                        'px-2 py-0.5 rounded-md text-white text-[10px] font-black shrink-0 mt-1',
+                        { backgroundColor: s.primaryColor },
+                        'مميز'
+                      )}
                     </div>
                     <div className="flex items-center justify-between gap-2 mt-0.5">
                       <div>
                         {renderItemUnit(
                           item,
-                          'text-xs opacity-60 font-semibold shrink-0',
+                          'text-xs opacity-60 font-medium shrink-0',
                           { color: s.textColor },
                           false,
                           true
@@ -2886,8 +3259,8 @@ export const PriceGroupManager: React.FC = () => {
                     </div>
                   </div>
                   <div
-                    className="w-6 sm:w-12 border-b-2 border-dotted opacity-40 shrink-0"
-                    style={{ borderColor: s.secondaryColor }}
+                    className="w-8 sm:w-14 border-b border-dotted opacity-45 shrink-0"
+                    style={{ borderColor: bronze }}
                   />
                   {renderPriceBlock(item, s, scale, {
                     boardId: board.id,
@@ -2904,38 +3277,49 @@ export const PriceGroupManager: React.FC = () => {
       );
     }
 
-    // Theme 11: digital_punch (العروض القوية - شريط أسعار بارز بدون صناديق متداخلة)
+    // Theme 11: digital_punch (العروض القوية - أشرطة أسعار بارزة للعرض الفوري)
     if (themeId === 'digital_punch') {
+      const bg = s.backgroundColor || '#f8fafc';
       return (
         <div
           className="w-full h-full flex flex-col relative text-right overflow-hidden"
           style={{
             padding: `${s.padding * scale}px`,
-            border: `${s.borderWidth * scale}px solid ${s.borderColor || s.primaryColor}`,
-            backgroundColor: s.backgroundColor,
+            backgroundColor: bg,
           }}
         >
+          {/* Crisp Top & Bottom Flagship Accent Trim */}
           <div
-            className="flex justify-between items-center mb-5 px-6 py-4 rounded-xl shrink-0 gap-4"
+            className="absolute top-0 inset-x-0 h-2 pointer-events-none"
             style={{ backgroundColor: s.primaryColor }}
+          />
+
+          <div
+            className="flex justify-between items-center mb-5 px-6 py-4 rounded-2xl shrink-0 gap-4 shadow-[0_10px_24px_rgba(15,23,42,0.12)]"
+            style={{
+              background: `linear-gradient(125deg, #111827 0%, #1f2937 55%, ${s.primaryColor} 100%)`,
+            }}
           >
             <div className="min-w-0 flex-1">
               {renderTitle(
-                'font-black text-white leading-tight text-balance',
-                { fontSize: `${s.titleFontSize * scale * 1.05}px` },
+                'font-black text-white leading-tight tracking-tight text-balance',
+                { fontSize: `${s.titleFontSize * scale * 1.02}px` },
                 true
               )}
-              {renderSubtitle('text-white/90 font-bold text-sm mt-1', undefined, true)}
+              {renderSubtitle('text-white/85 font-semibold text-sm mt-1', undefined, true)}
             </div>
             {showLogo && logoUrl ? (
-              <img
-                src={logoUrl}
-                alt="شعار المتجر"
-                referrerPolicy="no-referrer"
-                className={`${isSmall ? 'h-12' : 'h-16'} object-contain bg-white/95 p-1.5 rounded-lg shrink-0`}
-              />
+              <div className="bg-white p-1.5 rounded-xl shadow-sm shrink-0">
+                <img
+                  src={logoUrl}
+                  alt="شعار المتجر"
+                  referrerPolicy="no-referrer"
+                  className={`${isSmall ? 'h-10' : 'h-14'} object-contain`}
+                />
+              </div>
             ) : null}
           </div>
+
           <div className={`flex-1 grid ${gridColsClass} gap-3 content-start overflow-hidden`}>
             {board.items.length === 0 ? (
               renderEmptyState(false)
@@ -2943,8 +3327,8 @@ export const PriceGroupManager: React.FC = () => {
               board.items.map((item, idx) => (
                 <div
                   key={item.id}
-                  className="group/row flex items-stretch justify-between border-2 rounded-xl overflow-hidden bg-white"
-                  style={{ borderColor: item.isOffer ? '#ef4444' : `${s.primaryColor}45` }}
+                  className="group/row flex items-stretch justify-between rounded-2xl overflow-hidden bg-white border shadow-[0_4px_14px_rgba(15,23,42,0.05)]"
+                  style={{ borderColor: item.isOffer ? s.primaryColor : '#e2e8f0' }}
                 >
                   <div className="flex-1 min-w-0 px-4 py-3 flex flex-col justify-center">
                     <div className="flex items-start gap-2">
@@ -2961,9 +3345,9 @@ export const PriceGroupManager: React.FC = () => {
                       </div>
                       {renderItemBadge(
                         item,
-                        'px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-black shrink-0 mt-1',
-                        undefined,
-                        'عرض'
+                        'px-2 py-0.5 rounded-md text-white text-[10px] font-black shrink-0 mt-1',
+                        { backgroundColor: s.primaryColor },
+                        'عرض خاص'
                       )}
                     </div>
                     <div className="flex items-center justify-between gap-2 mt-0.5">
@@ -2979,18 +3363,20 @@ export const PriceGroupManager: React.FC = () => {
                     </div>
                   </div>
                   <div
-                    className="px-4 py-2.5 flex items-center justify-center shrink-0 border-r"
+                    className="px-5 py-2.5 flex items-center justify-center shrink-0 min-w-[110px]"
                     style={{
-                      backgroundColor: `${s.primaryColor}10`,
-                      borderColor: `${s.primaryColor}25`,
+                      backgroundColor: item.isOffer ? s.primaryColor : `${s.primaryColor}12`,
+                      borderRight: item.isOffer ? 'none' : `1px solid ${s.primaryColor}22`,
                     }}
                   >
                     {renderPriceBlock(item, s, scale, {
-                      priceBoost: 1.1,
+                      priceColorOverride: item.isOffer ? '#ffffff' : s.priceColor,
+                      currencyColorOverride: item.isOffer ? '#ffffff' : s.textColor,
+                      priceBoost: 1.08,
                       fontMono: true,
                       boardId: board.id,
                       canEdit,
-                      darkSurface: false,
+                      darkSurface: Boolean(item.isOffer),
                     })}
                   </div>
                 </div>
@@ -3003,17 +3389,24 @@ export const PriceGroupManager: React.FC = () => {
       );
     }
 
-    // Theme 12: abstract_gradient (الناعم العضوي)
+    // Theme 12: abstract_gradient (الهدوء العصري الناعم - بطاقات زجاجية وتدرج لؤلؤي)
     if (themeId === 'abstract_gradient') {
+      const bg = s.backgroundColor || '#eef6f3';
       return (
         <div
-          className="w-full h-full flex flex-col relative text-right overflow-hidden rounded-[1.5rem]"
+          className="w-full h-full flex flex-col relative text-right overflow-hidden"
           style={{
             padding: `${s.padding * scale}px`,
-            background: `linear-gradient(135deg, ${s.backgroundColor}, ${s.primaryColor}18)`,
+            backgroundColor: bg,
+            backgroundImage: `
+              radial-gradient(ellipse at 12% 10%, rgba(255,255,255,0.92) 0%, transparent 52%),
+              radial-gradient(ellipse at 88% 18%, ${s.primaryColor}22 0%, transparent 50%),
+              radial-gradient(ellipse at 78% 92%, ${s.secondaryColor || s.primaryColor}1a 0%, transparent 50%),
+              linear-gradient(145deg, rgba(255,255,255,0.6) 0%, ${s.primaryColor}10 100%)
+            `,
           }}
         >
-          <div className="flex justify-between items-center mb-5 relative z-10 shrink-0 gap-4">
+          <div className="flex justify-between items-center mb-5 pb-4 border-b border-black/5 relative z-10 shrink-0 gap-4">
             <div className="min-w-0 flex-1">
               {renderTitle(
                 'font-black tracking-tight text-balance',
@@ -3021,30 +3414,42 @@ export const PriceGroupManager: React.FC = () => {
                 false
               )}
               {renderSubtitle(
-                'text-xs font-semibold opacity-75 mt-1',
+                'text-xs font-medium opacity-70 mt-1',
                 { color: s.textColor },
                 false
               )}
-              <div className="w-16 h-1 rounded-full mt-2" style={{ backgroundColor: s.primaryColor }} />
+              <div
+                className="w-20 h-1 rounded-full mt-2.5"
+                style={{
+                  background: `linear-gradient(90deg, ${s.primaryColor}, transparent)`,
+                }}
+              />
             </div>
             {showLogo && logoUrl ? (
-              <img
-                src={logoUrl}
-                alt="شعار المتجر"
-                referrerPolicy="no-referrer"
-                className={`${isSmall ? 'h-12' : 'h-16'} object-contain shrink-0`}
-              />
+              <div className="p-2 rounded-2xl bg-white/85 border border-white shadow-sm shrink-0">
+                <img
+                  src={logoUrl}
+                  alt="شعار المتجر"
+                  referrerPolicy="no-referrer"
+                  className={`${isSmall ? 'h-10' : 'h-14'} object-contain`}
+                />
+              </div>
             ) : null}
           </div>
-          <div className={`flex-1 grid ${gridColsClass} gap-2.5 relative z-10 content-start overflow-hidden`}>
+
+          <div
+            className={`flex-1 grid ${gridColsClass} gap-3 relative z-10 content-start overflow-hidden`}
+          >
             {board.items.length === 0 ? (
               renderEmptyState(false)
             ) : (
               board.items.map((item, idx) => (
                 <div
                   key={item.id}
-                  className="group/row flex items-center justify-between gap-4 bg-white/90 px-4 py-3 rounded-xl border"
-                  style={{ borderColor: `${s.primaryColor}20` }}
+                  className="group/row flex items-center justify-between gap-4 bg-white/88 backdrop-blur-sm px-5 py-3.5 rounded-2xl border border-white shadow-[0_6px_18px_rgba(15,23,42,0.05)]"
+                  style={{
+                    borderColor: item.isOffer ? `${s.primaryColor}65` : 'rgba(255,255,255,0.9)',
+                  }}
                 >
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start gap-2">
@@ -3058,8 +3463,8 @@ export const PriceGroupManager: React.FC = () => {
                       </div>
                       {renderItemBadge(
                         item,
-                        'px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-black shrink-0 mt-1',
-                        undefined,
+                        'px-2 py-0.5 rounded-md text-white text-[10px] font-black shrink-0 mt-1',
+                        { backgroundColor: s.primaryColor },
                         'عرض'
                       )}
                     </div>
@@ -3067,7 +3472,7 @@ export const PriceGroupManager: React.FC = () => {
                       <div className="flex-1 min-w-0">
                         {renderItemUnit(
                           item,
-                          'text-xs opacity-65 font-medium',
+                          'text-xs opacity-60 font-medium',
                           { color: s.textColor },
                           false
                         )}
@@ -3091,41 +3496,82 @@ export const PriceGroupManager: React.FC = () => {
       );
     }
 
-    // Theme 13: ramadan_vibes (رمضاني ومواسم - بدون تكرار أيقونة النجمة في كل صف)
+    // Theme 13: ramadan_vibes (المواسم والأعياد الملكية - زخرفة هندسية وهلال ذهبي فاخر)
     if (themeId === 'ramadan_vibes') {
+      const bg = s.backgroundColor || '#fcf9f0';
+      const gold = s.secondaryColor || '#b8862d';
       return (
         <div
           className="w-full h-full flex flex-col relative text-right overflow-hidden"
           style={{
-            padding: `${s.padding * scale}px`,
-            backgroundColor: s.backgroundColor,
-            border: `${s.borderWidth * scale}px solid ${s.primaryColor}`,
+            padding: `${(s.padding + 10) * scale}px`,
+            backgroundColor: bg,
+            backgroundImage: `radial-gradient(ellipse at 50% 6%, ${gold}1a 0%, transparent 55%)`,
           }}
         >
+          {/* Ceremonial Double Gold Frame */}
+          <div
+            className="absolute inset-3.5 rounded-2xl pointer-events-none"
+            style={{ border: `1.5px solid ${gold}` }}
+          />
+          <div
+            className="absolute inset-5 rounded-xl pointer-events-none"
+            style={{ border: `1px solid ${gold}45` }}
+          />
+          {/* Subtle Corner Ornamental Accents */}
+          {[
+            'top-4 right-4',
+            'top-4 left-4 rotate-90',
+            'bottom-4 right-4 -rotate-90',
+            'bottom-4 left-4 rotate-180',
+          ].map((pos, i) => (
+            <svg
+              key={i}
+              width={22 * scale}
+              height={22 * scale}
+              viewBox="0 0 24 24"
+              fill="none"
+              className={`absolute ${pos} pointer-events-none`}
+            >
+              <path
+                d="M2 2H18M2 2V18M7 7H14M7 7V14"
+                stroke={gold}
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+            </svg>
+          ))}
+
           <div className="flex flex-col items-center mb-5 relative z-10 shrink-0">
             {showLogo && logoUrl ? (
               <img
                 src={logoUrl}
                 alt="شعار المتجر"
                 referrerPolicy="no-referrer"
-                className={`${isSmall ? 'h-12' : 'h-16'} object-contain mb-2.5`}
+                className={`${isSmall ? 'h-11' : 'h-14'} object-contain mb-2.5`}
               />
             ) : null}
+
+            <div className="flex items-center gap-3 mb-2">
+              <div className="h-px w-12" style={{ backgroundColor: gold }} />
+              <Moon size={19 * scale} fill={gold} color={gold} className="shrink-0" />
+              <div className="h-px w-12" style={{ backgroundColor: gold }} />
+            </div>
+
             <div
-              className="px-8 py-2.5 border-y-2 flex items-center gap-3 max-w-[90%]"
-              style={{ borderColor: s.secondaryColor }}
+              className="px-8 py-2 border-y flex items-center justify-center max-w-[88%]"
+              style={{ borderColor: `${gold}80` }}
             >
-              <Moon size={20 * scale} fill={s.secondaryColor} color={s.secondaryColor} className="shrink-0" />
               {renderTitle(
                 'font-black text-center text-balance',
-                { fontSize: `${s.titleFontSize * scale}px`, color: s.textColor },
+                { fontSize: `${s.titleFontSize * scale}px`, color: s.primaryColor },
                 false,
                 'min-w-[140px] flex-1'
               )}
             </div>
             <div className="w-full max-w-[80%]">
               {renderSubtitle(
-                'font-semibold opacity-75 mt-1.5 text-center',
+                'font-medium opacity-75 mt-1.5 text-center',
                 {
                   fontSize: `${Math.max(12, s.itemFontSize * scale * 0.65)}px`,
                   color: s.textColor,
@@ -3135,15 +3581,17 @@ export const PriceGroupManager: React.FC = () => {
             </div>
           </div>
 
-          <div className={`flex-1 grid ${gridColsClass} gap-x-8 gap-y-2 relative z-10 content-start overflow-hidden`}>
+          <div
+            className={`flex-1 grid ${gridColsClass} gap-x-10 gap-y-2 px-4 relative z-10 content-start overflow-hidden`}
+          >
             {board.items.length === 0 ? (
               renderEmptyState(false)
             ) : (
               board.items.map((item, idx) => (
                 <div
                   key={item.id}
-                  className="group/row flex items-center justify-between gap-3 py-2.5 px-2 border-b border-dashed"
-                  style={{ borderColor: `${s.primaryColor}35` }}
+                  className="group/row flex items-center justify-between gap-3 py-2.5 px-1 border-b"
+                  style={{ borderColor: `${gold}35` }}
                 >
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start gap-2">
@@ -3157,16 +3605,16 @@ export const PriceGroupManager: React.FC = () => {
                       </div>
                       {renderItemBadge(
                         item,
-                        'px-2 py-0.5 rounded text-[10px] font-black text-white shrink-0 mt-1',
+                        'px-2 py-0.5 rounded-md text-[10px] font-black text-white shrink-0 mt-1',
                         { backgroundColor: s.primaryColor },
-                        'عرض'
+                        'عرض موسمي'
                       )}
                     </div>
                     <div className="flex items-center justify-between gap-2 mt-0.5">
                       <div className="flex-1 min-w-0">
                         {renderItemUnit(
                           item,
-                          'text-xs opacity-65 font-medium',
+                          'text-xs opacity-60 font-medium',
                           { color: s.textColor },
                           false
                         )}
@@ -3174,6 +3622,10 @@ export const PriceGroupManager: React.FC = () => {
                       {renderRowHoverActions(item, idx, board.items.length, false)}
                     </div>
                   </div>
+                  <div
+                    className="w-8 sm:w-12 border-b border-dotted opacity-40 shrink-0"
+                    style={{ borderColor: gold }}
+                  />
                   {renderPriceBlock(item, s, scale, {
                     boardId: board.id,
                     canEdit,
@@ -3189,46 +3641,49 @@ export const PriceGroupManager: React.FC = () => {
       );
     }
 
-    // Theme 14: super_market (سوبر ماركت - شريط سعر سفلي مدمج بدون تداخل)
+    // Theme 14: super_market (سوبر ماركت عصري - بطاقات عروض فاخرة وواضحة)
     if (themeId === 'super_market') {
+      const bg = s.backgroundColor || '#faf7f2';
       return (
         <div
           className="w-full h-full flex flex-col relative text-right overflow-hidden"
           style={{
             padding: `${s.padding * scale}px`,
-            backgroundColor: s.backgroundColor,
-            border: `${s.borderWidth * scale}px solid ${s.primaryColor}`,
+            backgroundColor: bg,
+            backgroundImage: `radial-gradient(ellipse at 50% 0%, ${s.primaryColor}10 0%, transparent 55%)`,
           }}
         >
+          {/* Modern Hypermarket Editorial Masthead */}
           <div
-            className="flex justify-between items-center mb-4 px-5 py-3.5 rounded-xl relative z-10 shrink-0 gap-4"
+            className="flex justify-between items-center mb-5 px-6 py-4 rounded-2xl relative z-10 shrink-0 gap-4 shadow-[0_10px_24px_rgba(194,65,12,0.18)]"
             style={{
-              backgroundImage: `linear-gradient(to left, ${s.primaryColor}, ${s.secondaryColor})`,
-              backgroundColor: s.primaryColor,
+              background: `linear-gradient(125deg, ${s.primaryColor} 0%, ${s.secondaryColor || '#ea580c'} 100%)`,
             }}
           >
             <div className="min-w-0 flex-1">
               {renderTitle(
-                'font-black text-white text-balance',
+                'font-black text-white tracking-tight text-balance',
                 { fontSize: `${s.titleFontSize * scale}px` },
                 true
               )}
-              {renderSubtitle('text-white/90 font-bold text-xs mt-0.5', undefined, true)}
+              {renderSubtitle('text-white/90 font-semibold text-xs mt-1', undefined, true)}
             </div>
             {showLogo && logoUrl ? (
-              <img
-                src={logoUrl}
-                alt="شعار المتجر"
-                referrerPolicy="no-referrer"
-                className={`${isSmall ? 'h-11' : 'h-15'} object-contain bg-white p-1.5 rounded-lg shrink-0`}
-              />
+              <div className="bg-white p-1.5 rounded-xl shadow-sm shrink-0">
+                <img
+                  src={logoUrl}
+                  alt="شعار المتجر"
+                  referrerPolicy="no-referrer"
+                  className={`${isSmall ? 'h-10' : 'h-14'} object-contain`}
+                />
+              </div>
             ) : null}
           </div>
 
           <div
             className={`flex-1 grid ${
               cols === 1 ? 'grid-cols-2' : gridColsClass
-            } gap-3 relative z-10 content-start overflow-hidden`}
+            } gap-3.5 relative z-10 content-start overflow-hidden`}
           >
             {board.items.length === 0 ? (
               renderEmptyState(false)
@@ -3236,17 +3691,19 @@ export const PriceGroupManager: React.FC = () => {
               board.items.map((item, idx) => (
                 <div
                   key={item.id}
-                  className="group/row flex flex-col justify-between bg-white border rounded-xl overflow-hidden relative"
-                  style={{ borderColor: item.isOffer ? '#dc2626' : `${s.primaryColor}35` }}
+                  className="group/row flex flex-col justify-between bg-white border rounded-2xl overflow-hidden relative shadow-[0_6px_18px_rgba(15,23,42,0.05)]"
+                  style={{
+                    borderColor: item.isOffer ? '#b91c1c' : 'rgba(15,23,42,0.09)',
+                  }}
                 >
-                  <div className="p-3 text-center flex-1 flex flex-col justify-center">
+                  <div className="p-3.5 text-center flex-1 flex flex-col justify-center">
                     {(canEdit || item.isOffer || item.badgeText) && (
                       <div className="flex items-center justify-center gap-1.5 mb-1.5 min-h-[20px]">
                         {renderItemBadge(
                           item,
-                          'bg-red-600 text-white text-[10px] font-black px-2 py-0.5 rounded',
+                          'bg-red-700 text-white text-[10px] font-black px-2.5 py-0.5 rounded-md',
                           undefined,
-                          'عرض خاص'
+                          'عرض حصري'
                         )}
                         {renderRowHoverActions(item, idx, board.items.length, false)}
                       </div>
@@ -3257,25 +3714,33 @@ export const PriceGroupManager: React.FC = () => {
                       {
                         fontSize: `${s.itemFontSize * scale}px`,
                         color: s.textColor,
-                        lineHeight: 1.3,
+                        lineHeight: 1.32,
                       },
                       false
                     )}
                     {renderItemUnit(
                       item,
-                      'text-xs font-bold text-slate-400 mt-0.5 text-center',
+                      'text-xs font-semibold text-slate-400 mt-1 text-center',
                       undefined,
                       false
                     )}
                   </div>
-                  <div className="flex items-center justify-center bg-amber-100/90 py-2 px-3 border-t border-amber-200">
+                  <div
+                    className="flex items-center justify-center py-2.5 px-3 border-t"
+                    style={{
+                      background: item.isOffer
+                        ? 'linear-gradient(90deg, #b91c1c 0%, #dc2626 100%)'
+                        : 'linear-gradient(90deg, #fef3c7 0%, #fde68a 100%)',
+                      borderColor: item.isOffer ? '#b91c1c' : '#fcd34d',
+                    }}
+                  >
                     {renderPriceBlock(item, s, scale, {
-                      priceColorOverride: '#dc2626',
-                      currencyColorOverride: '#dc2626',
-                      priceBoost: 1.05,
+                      priceColorOverride: item.isOffer ? '#ffffff' : s.priceColor || '#b91c1c',
+                      currencyColorOverride: item.isOffer ? '#ffffff' : '#78350f',
+                      priceBoost: 1.06,
                       boardId: board.id,
                       canEdit,
-                      darkSurface: false,
+                      darkSurface: Boolean(item.isOffer),
                     })}
                   </div>
                 </div>
@@ -3288,37 +3753,69 @@ export const PriceGroupManager: React.FC = () => {
       );
     }
 
-    // Theme 15: elegant_gold (ذهبي فاخر)
+    // Theme 15: elegant_gold (الملكي الذهبي الفاخر - كحلي ليلي وإطار ذهبي مزدوج)
     if (themeId === 'elegant_gold') {
+      const bg = s.backgroundColor || '#0b1324';
+      const gold = s.secondaryColor || '#c9a252';
       return (
         <div
           className="w-full h-full flex flex-col relative text-right overflow-hidden"
           style={{
-            padding: `${s.padding * scale}px`,
-            backgroundColor: s.backgroundColor || '#0f172a',
+            padding: `${(s.padding + 8) * scale}px`,
+            backgroundColor: bg,
+            backgroundImage: `
+              radial-gradient(ellipse at 50% 8%, ${gold}1f 0%, transparent 56%),
+              linear-gradient(180deg, rgba(255,255,255,0.03) 0%, rgba(0,0,0,0.22) 100%)
+            `,
           }}
         >
+          {/* Double Grand Hotel Gilded Frame + Corner Accents */}
           <div
-            className="absolute inset-3.5 border pointer-events-none"
-            style={{ borderColor: 'rgba(197, 160, 89, 0.45)' }}
+            className="absolute inset-3.5 rounded-xl pointer-events-none"
+            style={{ border: `1.5px solid ${gold}75` }}
           />
+          <div
+            className="absolute inset-5 rounded-lg pointer-events-none"
+            style={{ border: `1px solid ${gold}2b` }}
+          />
+          <div
+            className="absolute top-3.5 right-3.5 w-3 h-3 border-t-2 border-r-2 pointer-events-none"
+            style={{ borderColor: gold }}
+          />
+          <div
+            className="absolute top-3.5 left-3.5 w-3 h-3 border-t-2 border-l-2 pointer-events-none"
+            style={{ borderColor: gold }}
+          />
+          <div
+            className="absolute bottom-3.5 right-3.5 w-3 h-3 border-b-2 border-r-2 pointer-events-none"
+            style={{ borderColor: gold }}
+          />
+          <div
+            className="absolute bottom-3.5 left-3.5 w-3 h-3 border-b-2 border-l-2 pointer-events-none"
+            style={{ borderColor: gold }}
+          />
+
           <div className="flex flex-col items-center mb-6 relative z-10 pt-2 shrink-0">
             {showLogo && logoUrl ? (
               <img
                 src={logoUrl}
                 alt="شعار المتجر"
                 referrerPolicy="no-referrer"
-                className={`${isSmall ? 'h-12' : 'h-16'} object-contain mb-3`}
+                className={`${isSmall ? 'h-11' : 'h-15'} object-contain mb-3`}
               />
             ) : null}
-            <div className="w-full max-w-[90%]">
+            <div className="w-full max-w-[88%]">
               {renderTitle(
                 'font-black tracking-wide text-center text-balance',
-                { fontSize: `${s.titleFontSize * scale}px`, color: s.secondaryColor },
+                {
+                  fontSize: `${s.titleFontSize * scale}px`,
+                  color: gold,
+                  textShadow: '0 2px 12px rgba(201,162,82,0.22)',
+                },
                 true
               )}
               {renderSubtitle(
-                'font-semibold opacity-75 mt-1 text-center',
+                'font-medium opacity-75 mt-1.5 text-center',
                 {
                   fontSize: `${Math.max(12, s.itemFontSize * scale * 0.65)}px`,
                   color: s.textColor,
@@ -3326,33 +3823,53 @@ export const PriceGroupManager: React.FC = () => {
                 true
               )}
             </div>
-            <div className="flex items-center gap-4 mt-3">
-              <div className="h-px w-14" style={{ backgroundColor: s.secondaryColor }} />
-              <Diamond size={13 * scale} color={s.secondaryColor} fill={s.secondaryColor} />
-              <div className="h-px w-14" style={{ backgroundColor: s.secondaryColor }} />
+            <div className="flex items-center gap-4 mt-3.5 w-52">
+              <div
+                className="h-px flex-1"
+                style={{ background: `linear-gradient(90deg, transparent, ${gold})` }}
+              />
+              <Diamond size={12 * scale} color={gold} fill={gold} className="shrink-0" />
+              <div
+                className="h-px flex-1"
+                style={{ background: `linear-gradient(90deg, ${gold}, transparent)` }}
+              />
             </div>
           </div>
 
           <div
-            className={`flex-1 grid ${gridColsClass} gap-x-8 gap-y-2.5 px-5 relative z-10 content-start overflow-hidden`}
+            className={`flex-1 grid ${gridColsClass} gap-x-10 gap-y-2.5 px-5 relative z-10 content-start overflow-hidden`}
           >
             {board.items.length === 0 ? (
               renderEmptyState(true)
             ) : (
               board.items.map((item, idx) => (
-                <div key={item.id} className="group/row flex items-baseline justify-between py-2 gap-3">
+                <div
+                  key={item.id}
+                  className="group/row flex items-baseline justify-between py-2.5 gap-3 border-b"
+                  style={{ borderColor: `${gold}1f` }}
+                >
                   <div className="min-w-0 flex-1">
-                    {renderItemLabel(
-                      item,
-                      'font-bold break-words',
-                      { fontSize: `${s.itemFontSize * scale}px`, color: s.textColor },
-                      true
-                    )}
+                    <div className="flex items-start gap-2">
+                      <div className="min-w-0 flex-1">
+                        {renderItemLabel(
+                          item,
+                          'font-bold break-words',
+                          { fontSize: `${s.itemFontSize * scale}px`, color: s.textColor },
+                          true
+                        )}
+                      </div>
+                      {renderItemBadge(
+                        item,
+                        'px-2 py-0.5 rounded-md text-[10px] font-black text-slate-950 shrink-0 mt-1',
+                        { backgroundColor: gold },
+                        'فاخر'
+                      )}
+                    </div>
                     <div className="flex items-center justify-between gap-2 mt-0.5">
                       <div className="flex-1 min-w-0">
                         {renderItemUnit(
                           item,
-                          'text-xs opacity-60',
+                          'text-xs opacity-60 font-medium',
                           { color: s.textColor },
                           true
                         )}
@@ -3361,12 +3878,12 @@ export const PriceGroupManager: React.FC = () => {
                     </div>
                   </div>
                   <div
-                    className="w-6 sm:w-12 border-b border-dotted opacity-30 shrink-0"
-                    style={{ borderColor: s.secondaryColor }}
+                    className="w-8 sm:w-14 border-b border-dotted opacity-35 shrink-0"
+                    style={{ borderColor: gold }}
                   />
                   {renderPriceBlock(item, s, scale, {
-                    priceColorOverride: s.secondaryColor,
-                    currencyColorOverride: s.secondaryColor,
+                    priceColorOverride: s.priceColor || gold,
+                    currencyColorOverride: gold,
                     boardId: board.id,
                     canEdit,
                     darkSurface: true,
@@ -3381,36 +3898,45 @@ export const PriceGroupManager: React.FC = () => {
       );
     }
 
-    // Theme 16: fresh_nature (طبيعة طازجة)
+    // Theme 16: fresh_nature (الأسواق الطازجة - أخضر عضوي للخضار والمخبوزات)
     if (themeId === 'fresh_nature') {
+      const bg = s.backgroundColor || '#f4f8f4';
       return (
         <div
-          className="w-full h-full flex flex-col relative text-right overflow-hidden rounded-[1.25rem]"
+          className="w-full h-full flex flex-col relative text-right overflow-hidden"
           style={{
             padding: `${s.padding * scale}px`,
-            backgroundColor: s.backgroundColor,
-            border: `${s.borderWidth * scale}px solid ${s.primaryColor}`,
+            backgroundColor: bg,
+            backgroundImage: `radial-gradient(ellipse at 85% 10%, ${s.primaryColor}12 0%, transparent 50%)`,
           }}
         >
+          {/* Subtle Botanical Top Trim */}
           <div
-            className="flex justify-between items-center mb-5 bg-white px-5 py-4 rounded-xl border relative z-10 shrink-0 gap-4"
-            style={{ borderColor: `${s.primaryColor}25` }}
+            className="absolute top-0 inset-x-0 h-1.5 pointer-events-none"
+            style={{
+              background: `linear-gradient(90deg, ${s.primaryColor}, ${s.secondaryColor || '#65a30d'})`,
+            }}
+          />
+
+          <div
+            className="flex justify-between items-center mb-5 bg-white px-5 py-4 rounded-2xl border relative z-10 shrink-0 gap-4 shadow-[0_4px_16px_rgba(22,101,52,0.06)]"
+            style={{ borderColor: `${s.primaryColor}20` }}
           >
-            <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="flex items-center gap-3.5 min-w-0 flex-1">
               <div
-                className="p-2.5 rounded-xl shrink-0"
-                style={{ backgroundColor: `${s.primaryColor}15`, color: s.primaryColor }}
+                className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
+                style={{ backgroundColor: `${s.primaryColor}14`, color: s.primaryColor }}
               >
-                <Leaf size={24 * scale} />
+                <Leaf size={22 * scale} />
               </div>
               <div className="min-w-0 flex-1">
                 {renderTitle(
-                  'font-black text-balance',
-                  { fontSize: `${s.titleFontSize * scale}px`, color: s.textColor },
+                  'font-black tracking-tight text-balance',
+                  { fontSize: `${s.titleFontSize * scale}px`, color: s.primaryColor },
                   false
                 )}
                 {renderSubtitle(
-                  'text-xs font-semibold opacity-65 mt-0.5',
+                  'text-xs font-medium opacity-65 mt-0.5',
                   { color: s.textColor },
                   false
                 )}
@@ -3421,13 +3947,13 @@ export const PriceGroupManager: React.FC = () => {
                 src={logoUrl}
                 alt="شعار المتجر"
                 referrerPolicy="no-referrer"
-                className={`${isSmall ? 'h-11' : 'h-15'} object-contain shrink-0`}
+                className={`${isSmall ? 'h-10' : 'h-14'} object-contain shrink-0`}
               />
             ) : null}
           </div>
 
           <div
-            className={`flex-1 grid ${gridColsClass} gap-2.5 relative z-10 content-start overflow-hidden`}
+            className={`flex-1 grid ${gridColsClass} gap-3 relative z-10 content-start overflow-hidden`}
           >
             {board.items.length === 0 ? (
               renderEmptyState(false)
@@ -3435,10 +3961,10 @@ export const PriceGroupManager: React.FC = () => {
               board.items.map((item, idx) => (
                 <div
                   key={item.id}
-                  className="group/row flex items-stretch justify-between bg-white rounded-xl border overflow-hidden"
-                  style={{ borderColor: `${s.primaryColor}25` }}
+                  className="group/row flex items-stretch justify-between bg-white rounded-2xl border overflow-hidden shadow-[0_3px_12px_rgba(22,101,52,0.04)]"
+                  style={{ borderColor: item.isOffer ? s.primaryColor : `${s.primaryColor}1f` }}
                 >
-                  <div className="flex-1 min-w-0 px-4 py-2.5 flex flex-col justify-center">
+                  <div className="flex-1 min-w-0 px-4 py-3 flex flex-col justify-center">
                     <div className="flex items-start gap-2">
                       <div className="flex-1 min-w-0">
                         {renderItemLabel(
@@ -3450,9 +3976,9 @@ export const PriceGroupManager: React.FC = () => {
                       </div>
                       {renderItemBadge(
                         item,
-                        'px-2 py-0.5 rounded text-[10px] font-black text-white shrink-0 mt-1',
+                        'px-2 py-0.5 rounded-md text-[10px] font-black text-white shrink-0 mt-1',
                         { backgroundColor: s.primaryColor },
-                        'طازج'
+                        'طازج يومياً'
                       )}
                     </div>
                     <div className="flex items-center justify-between gap-2 mt-0.5">
@@ -3468,10 +3994,10 @@ export const PriceGroupManager: React.FC = () => {
                     </div>
                   </div>
                   <div
-                    className="px-4 py-2 flex items-center shrink-0 border-r"
+                    className="px-4 py-2.5 flex items-center shrink-0 border-r"
                     style={{
-                      backgroundColor: `${s.primaryColor}10`,
-                      borderColor: `${s.primaryColor}20`,
+                      backgroundColor: `${s.primaryColor}0d`,
+                      borderColor: `${s.primaryColor}1a`,
                     }}
                   >
                     {renderPriceBlock(item, s, scale, {
@@ -3492,6 +4018,729 @@ export const PriceGroupManager: React.FC = () => {
       );
     }
 
+    if (themeId === 'brand_promo_poster') {
+      const brandPrimary = s.primaryColor || '#1f5f41';
+      const brandGold = s.brandGoldColor || s.secondaryColor || '#c29947';
+      const frameBorder = s.borderColor || '#273830';
+      const posterBg = s.backgroundColor || '#e9edf0';
+      const brandNameText = s.brandName ?? (board.title || 'اسم الشركة');
+      const brandArText = s.brandArabicName ?? 'اسم الشركة';
+      const brandSubText = s.brandSubName ?? '';
+      const topBadgeText = s.posterTopBadge ?? 'عروض خاصة حصرية';
+      const footerTagline =
+        s.posterFooterText ?? 'جودة مضمونة وأسعار مميزة - الخيار الأمثل لعائلتك';
+      const showRibbon = s.showBrandRibbon !== false;
+      const showImageSlots = s.posterShowImages === true;
+
+      const explicitBottom = board.items.filter((it) => it.posterSection === 'bottom');
+      const explicitTop = board.items.filter((it) => it.posterSection === 'top');
+      const unspecified = board.items.filter((it) => !it.posterSection);
+
+      const topItems: PriceGroupItem[] = [...explicitTop, ...unspecified];
+      const bottomItems: PriceGroupItem[] = [...explicitBottom];
+
+      const manualCols = s.posterColumns || 0;
+      const autoTopCols =
+        topItems.length <= 1
+          ? 1
+          : topItems.length === 2
+          ? 2
+          : topItems.length === 3 || topItems.length === 5 || topItems.length === 6
+          ? 3
+          : 4;
+      const topColsCount = manualCols > 0 ? Math.min(manualCols, Math.max(1, topItems.length)) : autoTopCols;
+      const topGridClass =
+        topColsCount === 4
+          ? 'grid-cols-4'
+          : topColsCount === 3
+          ? 'grid-cols-3'
+          : topColsCount === 2
+          ? 'grid-cols-2'
+          : 'grid-cols-1';
+
+      const bottomColsCount = Math.max(1, Math.min(3, bottomItems.length || 2));
+      const bottomGridClass =
+        bottomColsCount === 3
+          ? 'grid-cols-3'
+          : bottomColsCount === 2
+          ? 'grid-cols-2'
+          : 'grid-cols-1';
+
+      const topRowHasAnyImage = topItems.some((it) => Boolean(it.imageUrl)) || showImageSlots;
+      const bottomRowHasAnyImage = bottomItems.some((it) => Boolean(it.imageUrl)) || showImageSlots;
+      const totalItemsCount = topItems.length + bottomItems.length;
+      const isCompactGrid = totalItemsCount > 8 || (topItems.length > 4 && bottomItems.length > 0);
+
+      const formatPriceParts = (val: string) => {
+        const clean = String(val || '0').trim();
+        const dotIdx = clean.indexOf('.');
+        if (dotIdx === -1) return { whole: clean, dec: '' };
+        return { whole: clean.slice(0, dotIdx), dec: clean.slice(dotIdx) };
+      };
+
+      const renderPosterPriceValue = (item: PriceGroupItem, isBottomCard = false) => {
+        const denseBoost = !topRowHasAnyImage && !isCompactGrid ? 1.12 : isCompactGrid ? 0.86 : 1;
+        const baseSize = (isBottomCard ? 46 : 40) * denseBoost * scale;
+        const decSize = (isBottomCard ? 28 : 24) * denseBoost * scale;
+        const { whole, dec } = formatPriceParts(item.price);
+
+        if (canEdit) {
+          return (
+            <div className="flex items-baseline justify-center gap-1.5" dir="rtl">
+              <input
+                type="text"
+                dir="ltr"
+                value={item.price}
+                onChange={(e) => updateBoardItem(board.id, item.id, { price: e.target.value })}
+                onClick={(e) => e.stopPropagation()}
+                onFocus={(e) => e.target.select()}
+                placeholder="0.00"
+                title="اضغط لتعديل السعر"
+                className="bg-transparent text-center font-black tabular-nums leading-none outline-none rounded border border-transparent hover:border-dashed hover:border-slate-400 focus:border-solid focus:border-emerald-700 focus:bg-emerald-50/40 transition-colors"
+                style={{
+                  fontSize: `${baseSize * 0.88}px`,
+                  color: s.priceColor || '#1f2937',
+                  width: `${Math.max(3.6, (item.price || '0').length + 0.8)}ch`,
+                }}
+              />
+              {s.currencySymbolType === 'text' ? (
+                <span
+                  className="font-black leading-none shrink-0"
+                  style={{ fontSize: `${18 * scale}px`, color: s.priceColor || '#1f2937' }}
+                >
+                  ريال
+                </span>
+              ) : (
+                <CurrencySymbolRenderer
+                  type={s.currencySymbolType || 'icon'}
+                  imageUrl={s.currencySymbolImage}
+                  color={s.priceColor || '#1f2937'}
+                  style={{
+                    width: `${Math.max(16, (s.currencyFontSize || 18) * scale)}px`,
+                    height: `${Math.max(16, (s.currencyFontSize || 18) * scale)}px`,
+                  }}
+                />
+              )}
+            </div>
+          );
+        }
+
+        return (
+          <div className="flex items-baseline justify-center gap-1.5" dir="rtl">
+            <span
+              className="font-black tabular-nums leading-none tracking-tight inline-flex items-baseline"
+              dir="ltr"
+              style={{ color: s.priceColor || '#1f2937' }}
+            >
+              <span style={{ fontSize: `${baseSize}px` }}>{whole}</span>
+              {dec && <span style={{ fontSize: `${decSize}px` }}>{dec}</span>}
+            </span>
+            {s.currencySymbolType === 'text' ? (
+              <span
+                className="font-black leading-none shrink-0"
+                style={{ fontSize: `${18 * scale}px`, color: s.priceColor || '#1f2937' }}
+              >
+                ريال
+              </span>
+            ) : (
+              <CurrencySymbolRenderer
+                type={s.currencySymbolType || 'icon'}
+                imageUrl={s.currencySymbolImage}
+                color={s.priceColor || '#1f2937'}
+                style={{
+                  width: `${Math.max(16, (s.currencyFontSize || 18) * scale)}px`,
+                  height: `${Math.max(16, (s.currencyFontSize || 18) * scale)}px`,
+                }}
+              />
+            )}
+          </div>
+        );
+      };
+
+      const renderPosterItemVisual = (
+        item: PriceGroupItem,
+        isBottomCard: boolean,
+        rowHasImages: boolean
+      ) => {
+        if (!rowHasImages) return null;
+
+        const imgHeight = (isBottomCard ? 168 : isCompactGrid ? 120 : 162) * scale;
+        const hasPhoto = Boolean(item.imageUrl);
+
+        if (!hasPhoto && !canEdit) {
+          return <div style={{ height: `${Math.round(imgHeight * 0.25)}px` }} />;
+        }
+
+        return (
+          <div
+            className="relative w-full flex items-center justify-center group/img mb-1"
+            style={{ height: `${imgHeight}px` }}
+          >
+            {hasPhoto ? (
+              <>
+                <img
+                  src={item.imageUrl}
+                  alt={item.label}
+                  referrerPolicy="no-referrer"
+                  className="max-h-full max-w-full object-contain select-none rounded-xl drop-shadow-[0_8px_12px_rgba(15,23,42,0.14)]"
+                />
+                {canEdit && (
+                  <div className="no-print absolute top-1.5 left-1.5 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center gap-1">
+                    <label
+                      onClick={(e) => e.stopPropagation()}
+                      title="تغيير صورة المنتج"
+                      className="cursor-pointer bg-slate-900/85 hover:bg-slate-900 text-white rounded-lg px-2 py-1 text-[10px] font-bold flex items-center gap-1 shadow-md"
+                    >
+                      <Upload size={10} />
+                      <span>تغيير</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          try {
+                            const dataUrl = await compressImageToDataUrl(file, 480);
+                            updateBoardItem(board.id, item.id, { imageUrl: dataUrl });
+                          } catch {
+                            showToast('تعذر تحميل الصورة', 'error');
+                          } finally {
+                            e.target.value = '';
+                          }
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        updateBoardItem(board.id, item.id, { imageUrl: undefined });
+                      }}
+                      title="حذف الصورة"
+                      className="bg-red-600/90 hover:bg-red-700 text-white rounded-lg p-1 shadow-md"
+                    >
+                      <X size={11} />
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <label
+                onClick={(e) => e.stopPropagation()}
+                className="no-print w-[84%] h-[86%] rounded-2xl border-2 border-dashed border-slate-400/60 hover:border-slate-600 bg-white/50 hover:bg-white/80 transition-colors cursor-pointer flex flex-col items-center justify-center gap-1.5 text-slate-500 hover:text-slate-700"
+              >
+                <ImageIcon size={Math.max(16, 22 * scale)} />
+                <span className="font-bold" style={{ fontSize: `${11 * scale}px` }}>
+                  رفع صورة المنتج
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const dataUrl = await compressImageToDataUrl(file, 480);
+                      updateBoardItem(board.id, item.id, { imageUrl: dataUrl });
+                    } catch {
+                      showToast('تعذر تحميل الصورة', 'error');
+                    } finally {
+                      e.target.value = '';
+                    }
+                  }}
+                />
+              </label>
+            )}
+          </div>
+        );
+      };
+
+      const renderPosterCard = (
+        item: PriceGroupItem,
+        isBottomCard: boolean,
+        rowHasImages: boolean
+      ) => {
+        const tabFontSize = (isBottomCard ? 20 : isCompactGrid ? 17 : topColsCount <= 3 ? 21 : 18) * scale;
+        const cardVerticalPad = (!rowHasImages ? (isBottomCard ? 18 : isCompactGrid ? 11 : 16) : 9) * scale;
+
+        return (
+          <div
+            key={item.id}
+            className="group/row flex flex-col items-center relative h-full justify-end"
+          >
+            {/* Optional top mini tag (e.g. "عرض خاص" / "جديد") */}
+            {(item.topMiniTag || item.badgeText) && (
+              <div
+                className="px-4 py-0.5 rounded-t-lg text-white font-black text-center shadow-xs mb-0.5"
+                style={{
+                  backgroundColor: brandPrimary,
+                  fontSize: `${15 * scale}px`,
+                  minWidth: `${68 * scale}px`,
+                }}
+              >
+                {canEdit ? (
+                  <input
+                    type="text"
+                    value={item.topMiniTag || item.badgeText || ''}
+                    onChange={(e) =>
+                      updateBoardItem(board.id, item.id, {
+                        topMiniTag: e.target.value,
+                      })
+                    }
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-24 bg-transparent text-white font-black text-center outline-none"
+                  />
+                ) : (
+                  item.topMiniTag || item.badgeText
+                )}
+              </div>
+            )}
+
+            {renderPosterItemVisual(item, isBottomCard, rowHasImages)}
+
+            {/* Colored Product Label Tab + White Bordered Price Card */}
+            <div
+              className="w-full flex flex-col items-center relative"
+              style={{
+                maxWidth: isBottomCard && rowHasImages ? `${Math.min(280, 240 * scale)}px` : '100%',
+              }}
+            >
+              <div
+                className="px-3 flex items-center justify-center rounded-t-xl shadow-xs relative"
+                style={{
+                  backgroundColor: brandPrimary,
+                  minWidth: '82%',
+                  maxWidth: '94%',
+                  paddingTop: `${(rowHasImages ? 5 : 7) * scale}px`,
+                  paddingBottom: `${(rowHasImages ? 5 : 7) * scale}px`,
+                }}
+              >
+                {canEdit ? (
+                  <input
+                    type="text"
+                    value={item.label}
+                    onChange={(e) =>
+                      updateBoardItem(board.id, item.id, { label: e.target.value })
+                    }
+                    onClick={(e) => e.stopPropagation()}
+                    placeholder="اسم الصنف..."
+                    className="w-full bg-transparent text-white font-black text-center outline-none leading-tight"
+                    style={{ fontSize: `${tabFontSize}px` }}
+                  />
+                ) : (
+                  <span
+                    className="text-white font-black text-center leading-snug line-clamp-2"
+                    style={{ fontSize: `${tabFontSize}px` }}
+                  >
+                    {item.label}
+                  </span>
+                )}
+              </div>
+
+              <div
+                className="w-full bg-white rounded-2xl shadow-[0_4px_12px_rgba(15,23,42,0.1)] flex flex-col items-center justify-center relative"
+                style={{
+                  border: `${Math.max(1.5, 1.8 * scale)}px solid ${frameBorder}`,
+                  padding: `${cardVerticalPad}px ${8 * scale}px`,
+                }}
+              >
+                {/* Subtle hover photo button when cards are in clean text-only mode */}
+                {canEdit && !rowHasImages && (
+                  <label
+                    onClick={(e) => e.stopPropagation()}
+                    title="إرفاق صورة لهذا المنتج"
+                    className="no-print absolute top-1.5 left-1.5 opacity-0 group-hover/row:opacity-100 transition-opacity cursor-pointer bg-slate-800/85 hover:bg-slate-900 text-white rounded-md px-1.5 py-0.5 text-[9px] font-bold flex items-center gap-1 shadow-sm"
+                  >
+                    <ImageIcon size={9} />
+                    <span>صورة</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try {
+                          const dataUrl = await compressImageToDataUrl(file, 480);
+                          updateBoardItem(board.id, item.id, { imageUrl: dataUrl });
+                        } catch {
+                          showToast('تعذر تحميل الصورة', 'error');
+                        } finally {
+                          e.target.value = '';
+                        }
+                      }}
+                    />
+                  </label>
+                )}
+
+                {item.originalPrice && (
+                  <span
+                    className="font-bold text-slate-400 line-through tabular-nums -mb-0.5"
+                    dir="ltr"
+                    style={{ fontSize: `${12 * scale}px` }}
+                  >
+                    {item.originalPrice}
+                  </span>
+                )}
+                {renderPosterPriceValue(item, isBottomCard)}
+                {item.unit && !rowHasImages && (
+                  <span
+                    className="font-bold text-slate-500 mt-1"
+                    style={{ fontSize: `${12 * scale}px` }}
+                  >
+                    {item.unit}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      };
+
+      return (
+        <div
+          className="w-full h-full flex flex-col relative overflow-hidden select-none"
+          dir="rtl"
+          style={{
+            backgroundColor: posterBg,
+            backgroundImage: `
+              radial-gradient(ellipse at 18% 15%, rgba(255,255,255,0.82) 0%, rgba(255,255,255,0) 48%),
+              radial-gradient(ellipse at 82% 28%, rgba(203,213,225,0.45) 0%, rgba(203,213,225,0) 52%),
+              radial-gradient(ellipse at 32% 76%, rgba(255,255,255,0.72) 0%, rgba(255,255,255,0) 50%),
+              radial-gradient(ellipse at 78% 84%, rgba(148,163,184,0.28) 0%, rgba(148,163,184,0) 48%),
+              linear-gradient(155deg, rgba(255,255,255,0.35) 0%, rgba(226,232,240,0.45) 50%, rgba(241,245,249,0.5) 100%)
+            `,
+            padding: `${28 * scale}px ${26 * scale}px ${22 * scale}px`,
+          }}
+        >
+          {/* Hanging Universal Brand Bookmark Ribbon (Top Right) */}
+          {showRibbon && (
+            <div
+              className="absolute top-0 z-30 flex flex-col items-center justify-start text-white shadow-[0_10px_22px_rgba(0,0,0,0.22)]"
+              style={{
+                right: `${44 * scale}px`,
+                width: `${116 * scale}px`,
+                paddingTop: `${20 * scale}px`,
+                paddingBottom: `${24 * scale}px`,
+                paddingLeft: `${10 * scale}px`,
+                paddingRight: `${10 * scale}px`,
+                background: `linear-gradient(180deg, ${brandPrimary} 0%, ${brandPrimary}ee 80%, ${brandPrimary}dd 100%)`,
+                clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 91%, 0 100%)',
+              }}
+            >
+              {showLogo && logoUrl ? (
+                <div className="relative group/logo mb-1.5 flex items-center justify-center">
+                  <img
+                    src={logoUrl}
+                    alt={brandArText}
+                    referrerPolicy="no-referrer"
+                    className="object-contain rounded"
+                    style={{ height: `${50 * scale}px`, maxWidth: `${92 * scale}px` }}
+                  />
+                </div>
+              ) : (
+                <label
+                  onClick={(e) => {
+                    if (!canEdit) e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                  title={canEdit ? 'اضغط لرفع شعار الشركة' : brandArText}
+                  className={`mb-1.5 shrink-0 flex items-center justify-center ${
+                    canEdit ? 'cursor-pointer hover:opacity-85 transition-opacity' : ''
+                  }`}
+                >
+                  {/* Universal Geometric Commercial Seal Emblem */}
+                  <svg
+                    width={46 * scale}
+                    height={46 * scale}
+                    viewBox="0 0 64 64"
+                    fill="none"
+                  >
+                    <polygon
+                      points="32,6 40,14 52,14 52,26 60,34 52,42 52,54 40,54 32,60 24,54 12,54 12,42 4,34 12,26 12,14 24,14"
+                      stroke={brandGold}
+                      strokeWidth="2.4"
+                      fill={brandGold}
+                      fillOpacity="0.12"
+                    />
+                    <circle
+                      cx="32"
+                      cy="33"
+                      r="15"
+                      stroke={brandGold}
+                      strokeWidth="2"
+                    />
+                    <path
+                      d="M32 22L35.2 29.2L43 30.1L37.1 35.3L38.8 43L32 39L25.2 43L26.9 35.3L21 30.1L28.8 29.2L32 22Z"
+                      fill={brandGold}
+                    />
+                  </svg>
+                  {canEdit && (
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try {
+                          const dataUrl = await compressImageToDataUrl(file, 360);
+                          setLogoUrl(dataUrl);
+                          setShowLogo(true);
+                        } catch {
+                          showToast('تعذر تحميل الشعار', 'error');
+                        } finally {
+                          e.target.value = '';
+                        }
+                      }}
+                    />
+                  )}
+                </label>
+              )}
+
+              {canEdit ? (
+                <input
+                  type="text"
+                  value={brandArText}
+                  onChange={(e) =>
+                    setStyles((prev) => ({ ...prev, brandArabicName: e.target.value }))
+                  }
+                  onClick={(e) => e.stopPropagation()}
+                  placeholder="اسم الشركة"
+                  title="اضغط لتعديل اسم الشركة في الشريط"
+                  className="w-full bg-transparent text-center font-black text-white leading-tight outline-none rounded border border-transparent hover:border-white/40 focus:border-white/80 focus:bg-black/20"
+                  style={{ fontSize: `${18 * scale}px` }}
+                />
+              ) : (
+                <div
+                  className="font-black text-white text-center leading-tight"
+                  style={{ fontSize: `${18 * scale}px` }}
+                >
+                  {brandArText}
+                </div>
+              )}
+
+              {canEdit ? (
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={brandSubText}
+                  onChange={(e) =>
+                    setStyles((prev) => ({ ...prev, brandSubName: e.target.value }))
+                  }
+                  onClick={(e) => e.stopPropagation()}
+                  placeholder="EN / وصف"
+                  title="سطر فرعي اختياري للشركة"
+                  className="w-full bg-transparent text-center font-bold tracking-[0.08em] text-white/85 leading-tight outline-none rounded border border-transparent hover:border-white/40 focus:border-white/80 focus:bg-black/20 mt-0.5 placeholder:text-white/45"
+                  style={{ fontSize: `${10.5 * scale}px` }}
+                />
+              ) : (
+                brandSubText && (
+                  <div
+                    dir="ltr"
+                    className="font-bold tracking-[0.08em] text-white/90 text-center leading-tight mt-0.5"
+                    style={{ fontSize: `${10.5 * scale}px` }}
+                  >
+                    {brandSubText}
+                  </div>
+                )
+              )}
+            </div>
+          )}
+
+          {/* Outer Framed Poster Container */}
+          <div
+            className="flex-1 flex flex-col relative rounded-[22px]"
+            style={{
+              border: `${Math.max(1.5, 2 * scale)}px solid ${frameBorder}`,
+              padding: `${34 * scale}px ${22 * scale}px ${28 * scale}px`,
+            }}
+          >
+            {/* Top Centered Promotional Banner Interrupting Top Frame Border */}
+            <div
+              className="absolute left-1/2 -translate-x-1/2 z-20 flex items-center justify-center px-3"
+              style={{
+                top: `${-22 * scale}px`,
+                backgroundColor: posterBg,
+              }}
+            >
+              <div
+                className="rounded-full shadow-md flex items-center justify-center"
+                style={{
+                  backgroundColor: brandPrimary,
+                  padding: `${7 * scale}px ${28 * scale}px`,
+                }}
+              >
+                {canEdit ? (
+                  <input
+                    type="text"
+                    value={topBadgeText}
+                    onChange={(e) =>
+                      setStyles((prev) => ({ ...prev, posterTopBadge: e.target.value }))
+                    }
+                    onClick={(e) => e.stopPropagation()}
+                    placeholder="عروض خاصة حصرية"
+                    title="اضغط لتعديل عنوان العروض العلوي"
+                    className="bg-transparent text-white font-black text-center outline-none rounded border border-transparent hover:border-white/40 focus:border-white/80"
+                    style={{
+                      fontSize: `${23 * scale}px`,
+                      width: `${Math.max(11, topBadgeText.length + 2)}ch`,
+                    }}
+                  />
+                ) : (
+                  <span
+                    className="text-white font-black whitespace-nowrap"
+                    style={{ fontSize: `${23 * scale}px` }}
+                  >
+                    {topBadgeText}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Hero Embossed Brand Wordmark (Works for Any Company Name) */}
+            <div
+              className="w-full flex flex-col items-center justify-center shrink-0"
+              style={{
+                marginTop: `${10 * scale}px`,
+                marginBottom: `${18 * scale}px`,
+                paddingRight: showRibbon ? `${100 * scale}px` : 0,
+                paddingLeft: showRibbon ? `${20 * scale}px` : 0,
+              }}
+            >
+              {canEdit ? (
+                <input
+                  type="text"
+                  value={brandNameText}
+                  onChange={(e) => setStyles((prev) => ({ ...prev, brandName: e.target.value }))}
+                  onClick={(e) => e.stopPropagation()}
+                  placeholder="اكتب اسم الشركة هنا..."
+                  title="اضغط لتعديل اسم الشركة الرئيسي"
+                  className="bg-transparent text-center font-black tracking-tight outline-none rounded-xl px-3 border border-transparent hover:border-dashed hover:border-amber-600/50 focus:border-solid focus:border-amber-700 focus:bg-white/60 transition-colors"
+                  style={{
+                    fontSize: `${Math.max(40, (s.titleFontSize || 56) * 1.2) * scale}px`,
+                    lineHeight: 1.15,
+                    color: brandGold,
+                    textShadow: '0 3px 6px rgba(15, 23, 42, 0.22), 0 1px 0 rgba(255,255,255,0.65)',
+                    width: `${Math.max(9, brandNameText.length + 2)}ch`,
+                    maxWidth: '100%',
+                  }}
+                />
+              ) : (
+                <h1
+                  className="font-black tracking-tight text-center leading-tight"
+                  style={{
+                    fontSize: `${Math.max(40, (s.titleFontSize || 56) * 1.2) * scale}px`,
+                    backgroundImage: `linear-gradient(180deg, #ecd08b 0%, ${brandGold} 55%, #8a621f 100%)`,
+                    WebkitBackgroundClip: 'text',
+                    WebkitTextFillColor: 'transparent',
+                    filter: 'drop-shadow(0px 3px 3px rgba(15, 23, 42, 0.26))',
+                  }}
+                >
+                  {brandNameText}
+                </h1>
+              )}
+              <div
+                className="rounded-full mt-2"
+                style={{
+                  width: `${110 * scale}px`,
+                  height: `${3 * scale}px`,
+                  background: `linear-gradient(90deg, transparent, ${brandGold}, transparent)`,
+                }}
+              />
+            </div>
+
+            {/* Poster Content Body: Flexible Multi-Company Grid + Optional Featured Bottom Row */}
+            {board.items.length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center">
+                <p className="text-sm font-bold text-slate-600">
+                  أضف أصناف أي شركة من القائمة الجانبية أو حمّل نموذجاً جاهزاً للبدء
+                </p>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBoards((prev) =>
+                        prev.map((b) =>
+                          b.id === board.id
+                            ? { ...b, items: createBrandPosterStarterItems() }
+                            : b
+                        )
+                      )
+                    }
+                    className="no-print px-4 py-2 rounded-xl text-white font-black text-xs shadow-sm"
+                    style={{ backgroundColor: brandPrimary }}
+                  >
+                    تعبئة نموذج افتراضي (6 أصناف)
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="flex-1 flex flex-col justify-evenly gap-5 min-h-0" dir="rtl">
+                {/* MAIN PRODUCT GRID */}
+                {topItems.length > 0 && (
+                  <div className={`grid ${topGridClass} gap-4 items-stretch`}>
+                    {topItems.map((item) => renderPosterCard(item, false, topRowHasAnyImage))}
+                  </div>
+                )}
+
+                {/* OPTIONAL FEATURED BOTTOM ROW */}
+                {bottomItems.length > 0 && (
+                  <div className={`grid ${bottomGridClass} gap-5 items-stretch px-2`}>
+                    {bottomItems.map((item) =>
+                      renderPosterCard(item, true, bottomRowHasAnyImage)
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Bottom Footer Tagline Sitting Across Bottom Border Line */}
+            <div
+              className="absolute left-1/2 -translate-x-1/2 z-20 px-4 flex items-center justify-center"
+              style={{
+                bottom: `${-16 * scale}px`,
+                backgroundColor: posterBg,
+                maxWidth: '92%',
+              }}
+            >
+              {canEdit ? (
+                <input
+                  type="text"
+                  value={footerTagline}
+                  onChange={(e) =>
+                    setStyles((prev) => ({ ...prev, posterFooterText: e.target.value }))
+                  }
+                  onClick={(e) => e.stopPropagation()}
+                  placeholder="جودة مضمونة وأسعار مميزة - الخيار الأمثل لعائلتك"
+                  title="اضغط لتعديل عبارة التذييل السفلية"
+                  className="bg-transparent font-black text-center outline-none rounded px-2 border border-transparent hover:border-dashed hover:border-slate-500 focus:border-solid focus:border-emerald-700 focus:bg-white/70"
+                  style={{
+                    fontSize: `${20 * scale}px`,
+                    color: s.textColor || '#1f2937',
+                    width: `${Math.max(24, footerTagline.length + 2)}ch`,
+                    maxWidth: '100%',
+                  }}
+                />
+              ) : (
+                <span
+                  className="font-black text-center whitespace-nowrap"
+                  style={{
+                    fontSize: `${20 * scale}px`,
+                    color: s.textColor || '#1f2937',
+                  }}
+                >
+                  {footerTagline}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return null;
   };
 
@@ -3506,14 +4755,18 @@ export const PriceGroupManager: React.FC = () => {
     const portalNode = document.getElementById('print-container');
     if (!portalNode) return null;
 
+    const isPortraitPrint = aspectMode === 'a4_portrait' || aspectMode === 'screen_9_16';
+    const pageW = isPortraitPrint ? '210mm' : '297mm';
+    const pageH = isPortraitPrint ? '297mm' : '210mm';
+
     return createPortal(
       <div
         style={{
-          width: '297mm',
-          height: '210mm',
+          width: pageW,
+          height: pageH,
           display: 'grid',
           gridTemplateColumns:
-            effectiveBoardsPerPage === 2 && secondBoard ? '1fr 1fr' : '1fr',
+            !isPortraitPrint && effectiveBoardsPerPage === 2 && secondBoard ? '1fr 1fr' : '1fr',
           gridTemplateRows: '1fr',
           boxSizing: 'border-box',
           overflow: 'hidden',
@@ -3521,7 +4774,7 @@ export const PriceGroupManager: React.FC = () => {
         }}
       >
         <style>{`
-          @page { size: A4 landscape; margin: 0 !important; }
+          @page { size: A4 ${isPortraitPrint ? 'portrait' : 'landscape'}; margin: 0 !important; }
           @media print {
             * {
               -webkit-print-color-adjust: exact !important;
@@ -3535,8 +4788,8 @@ export const PriceGroupManager: React.FC = () => {
               background-color: white !important;
             }
             #print-container {
-              width: 297mm !important;
-              height: 210mm !important;
+              width: ${pageW} !important;
+              height: ${pageH} !important;
               overflow: hidden !important;
             }
           }
@@ -3642,7 +4895,8 @@ export const PriceGroupManager: React.FC = () => {
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center bg-slate-100/90 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
             {[
-              { id: 'a4_landscape' as AspectMode, label: 'A4 طباعة', icon: Printer },
+              { id: 'a4_landscape' as AspectMode, label: 'A4 عرضي', icon: Printer },
+              { id: 'a4_portrait' as AspectMode, label: 'A4 بوستر', icon: Award },
               { id: 'screen_16_9' as AspectMode, label: 'TV 16:9', icon: Monitor },
               { id: 'screen_9_16' as AspectMode, label: 'طولي 9:16', icon: Smartphone },
             ].map((mode) => (
@@ -4007,44 +5261,299 @@ export const PriceGroupManager: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Active Board Title & Subtitle */}
-                <div className="space-y-2.5">
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-1">
-                      عنوان الشاشة النشطة
-                    </label>
-                    <input
-                      type="text"
-                      value={currentBoard?.title || ''}
-                      onChange={(e) =>
-                        setBoards((prev) =>
-                          prev.map((b, i) =>
-                            i === safeBoardIdx ? { ...b, title: e.target.value } : b
+                {/* Universal Brand Promo Poster Identity Controls */}
+                {themeId === 'brand_promo_poster' ? (
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                        <Building2 size={14} />
+                        <span>إعدادات بوستر الشركة</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setBoards((prev) =>
+                            prev.map((b, i) =>
+                              i === safeBoardIdx
+                                ? { ...b, items: createBrandPosterStarterItems() }
+                                : b
+                            )
                           )
-                        )
-                      }
-                      className="w-full px-3 py-2 text-sm font-black bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-sap-primary outline-none"
-                    />
+                        }
+                        className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-[10px] font-bold whitespace-nowrap"
+                      >
+                        تعبئة نموذج (6)
+                      </button>
+                    </div>
+
+                    {/* Universal Color Palettes (Does NOT overwrite company name) */}
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block mb-1.5">
+                        ألوان جاهزة تناسب هوية أي شركة:
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {POSTER_COLOR_PALETTES.map((palette) => (
+                          <button
+                            key={palette.id}
+                            type="button"
+                            onClick={() =>
+                              setStyles((prev) => ({
+                                ...prev,
+                                primaryColor: palette.primaryColor,
+                                brandGoldColor: palette.brandGoldColor,
+                                borderColor: palette.borderColor,
+                                backgroundColor: palette.backgroundColor,
+                              }))
+                            }
+                            className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-slate-500 text-[11px] font-bold flex items-center gap-1.5 transition-colors"
+                          >
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: palette.primaryColor }}
+                            />
+                            <span>{palette.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Direct Brand Color Pickers */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 cursor-pointer">
+                        <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                          لون الشركة
+                        </span>
+                        <input
+                          type="color"
+                          value={styles.primaryColor || '#1f5f41'}
+                          onChange={(e) =>
+                            setStyles((prev) => ({ ...prev, primaryColor: e.target.value }))
+                          }
+                          className="w-6 h-5 rounded border-0 cursor-pointer bg-transparent"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 cursor-pointer">
+                        <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                          لون العنوان
+                        </span>
+                        <input
+                          type="color"
+                          value={styles.brandGoldColor || '#c29947'}
+                          onChange={(e) =>
+                            setStyles((prev) => ({ ...prev, brandGoldColor: e.target.value }))
+                          }
+                          className="w-6 h-5 rounded border-0 cursor-pointer bg-transparent"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="col-span-2">
+                        <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                          اسم الشركة الرئيسي (بالمنتصف)
+                        </label>
+                        <input
+                          type="text"
+                          value={styles.brandName ?? ''}
+                          onChange={(e) =>
+                            setStyles((prev) => ({ ...prev, brandName: e.target.value }))
+                          }
+                          placeholder="اكتب اسم أي شركة (المراعي، نادك، عافية...)"
+                          className="w-full px-2.5 py-1.5 text-xs font-black bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:border-sap-primary"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                          اسم الشريط الجانبي
+                        </label>
+                        <input
+                          type="text"
+                          value={styles.brandArabicName ?? ''}
+                          onChange={(e) =>
+                            setStyles((prev) => ({ ...prev, brandArabicName: e.target.value }))
+                          }
+                          placeholder="اسم الشركة"
+                          className="w-full px-2.5 py-1.5 text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:border-sap-primary"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                          سطر فرعي (اختياري)
+                        </label>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={styles.brandSubName ?? ''}
+                          onChange={(e) =>
+                            setStyles((prev) => ({ ...prev, brandSubName: e.target.value }))
+                          }
+                          placeholder="EN أو وصف قصير"
+                          className="w-full px-2.5 py-1.5 text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:border-sap-primary"
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                          عنوان الشارة العلوية
+                        </label>
+                        <input
+                          type="text"
+                          value={styles.posterTopBadge ?? 'عروض خاصة حصرية'}
+                          onChange={(e) =>
+                            setStyles((prev) => ({ ...prev, posterTopBadge: e.target.value }))
+                          }
+                          placeholder="عروض خاصة حصرية"
+                          className="w-full px-2.5 py-1.5 text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:border-sap-primary"
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                          عبارة التذييل السفلية
+                        </label>
+                        <input
+                          type="text"
+                          value={
+                            styles.posterFooterText ??
+                            'جودة مضمونة وأسعار مميزة - الخيار الأمثل لعائلتك'
+                          }
+                          onChange={(e) =>
+                            setStyles((prev) => ({ ...prev, posterFooterText: e.target.value }))
+                          }
+                          placeholder="جودة مضمونة وأسعار مميزة - الخيار الأمثل لعائلتك"
+                          className="w-full px-2.5 py-1.5 text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:border-sap-primary"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Grid Columns Selector */}
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200 dark:border-slate-700">
+                      <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                        أعمدة الأصناف:
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {([0, 2, 3, 4] as const).map((colsOpt) => (
+                          <button
+                            key={colsOpt}
+                            type="button"
+                            onClick={() =>
+                              setStyles((prev) => ({ ...prev, posterColumns: colsOpt }))
+                            }
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-colors ${
+                              (styles.posterColumns || 0) === colsOpt
+                                ? 'bg-slate-800 text-white border-slate-800 dark:bg-slate-200 dark:text-slate-900'
+                                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            {colsOpt === 0 ? 'تلقائي' : colsOpt}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200 dark:border-slate-700">
+                      <div className="flex flex-col gap-1.5">
+                        <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={styles.showBrandRibbon !== false}
+                            onChange={(e) =>
+                              setStyles((prev) => ({ ...prev, showBrandRibbon: e.target.checked }))
+                            }
+                            className="rounded accent-slate-800"
+                          />
+                          <span>إظهار شريط الشركة</span>
+                        </label>
+                        <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={styles.posterShowImages === true}
+                            onChange={(e) =>
+                              setStyles((prev) => ({
+                                ...prev,
+                                posterShowImages: e.target.checked,
+                              }))
+                            }
+                            className="rounded accent-slate-800"
+                          />
+                          <span>إظهار خانات صور المنتجات</span>
+                        </label>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        <label className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-500 text-[11px] font-bold cursor-pointer flex items-center gap-1">
+                          <Upload size={12} />
+                          <span>{logoUrl ? 'تغيير الشعار' : 'رفع شعار الشركة'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              try {
+                                const dataUrl = await compressImageToDataUrl(file, 360);
+                                setLogoUrl(dataUrl);
+                                setShowLogo(true);
+                              } catch {
+                                showToast('تعذر تحميل الشعار', 'error');
+                              } finally {
+                                e.target.value = '';
+                              }
+                            }}
+                          />
+                        </label>
+                        {logoUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setLogoUrl(null)}
+                            title="حذف شعار الشركة"
+                            className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-1">
-                      عنوان فرعي / ملاحظة الضريبة
-                    </label>
-                    <input
-                      type="text"
-                      value={currentBoard?.subtitle || ''}
-                      onChange={(e) =>
-                        setBoards((prev) =>
-                          prev.map((b, i) =>
-                            i === safeBoardIdx ? { ...b, subtitle: e.target.value } : b
+                ) : (
+                  /* Active Board Title & Subtitle */
+                  <div className="space-y-2.5">
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-1">
+                        عنوان الشاشة النشطة
+                      </label>
+                      <input
+                        type="text"
+                        value={currentBoard?.title || ''}
+                        onChange={(e) =>
+                          setBoards((prev) =>
+                            prev.map((b, i) =>
+                              i === safeBoardIdx ? { ...b, title: e.target.value } : b
+                            )
                           )
-                        )
-                      }
-                      placeholder="مثال: الأسعار شاملة ضريبة القيمة المضافة"
-                      className="w-full px-3 py-1.5 text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-sap-primary outline-none"
-                    />
+                        }
+                        className="w-full px-3 py-2 text-sm font-black bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-sap-primary outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-1">
+                        عنوان فرعي / ملاحظة الضريبة
+                      </label>
+                      <input
+                        type="text"
+                        value={currentBoard?.subtitle || ''}
+                        onChange={(e) =>
+                          setBoards((prev) =>
+                            prev.map((b, i) =>
+                              i === safeBoardIdx ? { ...b, subtitle: e.target.value } : b
+                            )
+                          )
+                        }
+                        placeholder="مثال: الأسعار شاملة ضريبة القيمة المضافة"
+                        className="w-full px-3 py-1.5 text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-sap-primary outline-none"
+                      />
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Items Header & Quick Actions */}
                 <div className="space-y-3">
@@ -4334,6 +5843,86 @@ export const PriceGroupManager: React.FC = () => {
                               className="col-span-3 px-2 py-1 text-[11px] font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md outline-none focus:border-sap-primary"
                             />
                           </div>
+
+                          {themeId === 'brand_promo_poster' && (
+                            <div className="mt-2 pt-2 border-t border-slate-200/70 dark:border-slate-700/70 flex flex-wrap items-center justify-between gap-1.5">
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateBoardItem(currentBoard.id, item.id, {
+                                      posterSection: 'top',
+                                    })
+                                  }
+                                  className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                                    (item.posterSection || 'top') === 'top'
+                                      ? 'bg-slate-800 text-white border-slate-800 dark:bg-slate-200 dark:text-slate-900'
+                                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                  }`}
+                                >
+                                  صف رئيسي
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateBoardItem(currentBoard.id, item.id, {
+                                      posterSection: 'bottom',
+                                    })
+                                  }
+                                  className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                                    item.posterSection === 'bottom'
+                                      ? 'bg-slate-800 text-white border-slate-800 dark:bg-slate-200 dark:text-slate-900'
+                                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                  }`}
+                                >
+                                  صف مميز (سفلي)
+                                </button>
+                              </div>
+
+                              <div className="flex items-center gap-1">
+                                <label
+                                  title="رفع صورة للمنتج (اختياري)"
+                                  className="px-2 py-0.5 rounded text-[10px] font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-slate-500 cursor-pointer flex items-center gap-1"
+                                >
+                                  <ImageIcon size={10} />
+                                  <span>{item.imageUrl ? 'تغيير الصورة' : 'إرفاق صورة'}</span>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    className="hidden"
+                                    onChange={async (e) => {
+                                      const file = e.target.files?.[0];
+                                      if (!file) return;
+                                      try {
+                                        const dataUrl = await compressImageToDataUrl(file, 480);
+                                        updateBoardItem(currentBoard.id, item.id, {
+                                          imageUrl: dataUrl,
+                                        });
+                                      } catch {
+                                        showToast('تعذر تحميل الصورة', 'error');
+                                      } finally {
+                                        e.target.value = '';
+                                      }
+                                    }}
+                                  />
+                                </label>
+                                {item.imageUrl && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateBoardItem(currentBoard.id, item.id, {
+                                        imageUrl: undefined,
+                                      })
+                                    }
+                                    title="إزالة صورة المنتج"
+                                    className="px-1.5 py-0.5 rounded text-[10px] font-bold border border-red-200 bg-red-50 text-red-600 hover:bg-red-100"
+                                  >
+                                    حذف
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -4411,62 +6000,131 @@ export const PriceGroupManager: React.FC = () => {
                           >
                             {/* Visual Miniature Layout Preview */}
                             <div
-                              className="h-16 p-2 flex flex-col gap-1.5 border-b border-black/5"
+                              className="h-18 p-2 flex flex-col gap-1.5 border-b border-black/5 relative overflow-hidden"
                               style={{ backgroundColor: t.previewBg }}
                             >
-                              {/* Mini Header Bar */}
-                              <div
-                                className="h-3 rounded-sm w-full flex items-center justify-between px-1.5"
-                                style={{ backgroundColor: t.previewHeader }}
-                              >
-                                <span className="w-8 h-1 rounded-full bg-white/85" />
-                                <span className="w-2 h-2 rounded-full bg-white/75" />
-                              </div>
-
-                              {/* Mini Body Preview */}
-                              {t.previewLayout === 'grid' ? (
-                                <div className="grid grid-cols-2 gap-1 flex-1">
-                                  {[0, 1].map((idx) => (
-                                    <div
-                                      key={idx}
-                                      className="rounded-sm p-1 flex flex-col justify-between border border-black/5"
-                                      style={{ backgroundColor: t.previewCardBg }}
-                                    >
-                                      <span
-                                        className="w-7 h-1 rounded-full opacity-40"
-                                        style={{ backgroundColor: t.isDark ? '#fff' : '#0f172a' }}
-                                      />
-                                      <span
-                                        className="w-4 h-1.5 rounded-sm self-end"
-                                        style={{ backgroundColor: t.previewAccent }}
-                                      />
-                                    </div>
-                                  ))}
+                              {t.previewLayout === 'poster' ? (
+                                /* Framed Brand Poster Miniature */
+                                <div
+                                  className="flex-1 rounded-md border relative flex flex-col items-center justify-between p-1.5"
+                                  style={{ borderColor: t.previewHeader }}
+                                >
+                                  <span
+                                    className="px-2 py-0.5 rounded-full text-[6px] font-black text-white -mt-2.5"
+                                    style={{ backgroundColor: t.previewHeader }}
+                                  >
+                                    عروض
+                                  </span>
+                                  <span
+                                    className="w-10 h-1.5 rounded-full"
+                                    style={{ backgroundColor: t.previewAccent }}
+                                  />
+                                  <div className="grid grid-cols-3 gap-1 w-full">
+                                    {[0, 1, 2].map((idx) => (
+                                      <div
+                                        key={idx}
+                                        className="h-4 rounded-[3px] bg-white border border-black/15 flex flex-col overflow-hidden"
+                                      >
+                                        <span
+                                          className="h-1.5 w-full"
+                                          style={{ backgroundColor: t.previewHeader }}
+                                        />
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              ) : t.previewLayout === 'framed' ? (
+                                /* Double-Framed Editorial / Luxury Miniature */
+                                <div
+                                  className="flex-1 rounded-md border relative flex flex-col justify-between p-1.5"
+                                  style={{ borderColor: `${t.previewAccent}90` }}
+                                >
+                                  <div className="flex flex-col items-center gap-0.5">
+                                    <span
+                                      className="w-12 h-1.5 rounded-full"
+                                      style={{ backgroundColor: t.previewHeader }}
+                                    />
+                                    <span
+                                      className="w-6 h-[1.5px] rounded-full opacity-70"
+                                      style={{ backgroundColor: t.previewAccent }}
+                                    />
+                                  </div>
+                                  <div className="flex flex-col gap-1">
+                                    {[0, 1].map((idx) => (
+                                      <div
+                                        key={idx}
+                                        className="flex items-center justify-between border-b pb-0.5"
+                                        style={{ borderColor: `${t.previewAccent}30` }}
+                                      >
+                                        <span
+                                          className="w-10 h-1 rounded-full opacity-50"
+                                          style={{ backgroundColor: t.isDark ? '#fff' : '#0f172a' }}
+                                        />
+                                        <span
+                                          className="w-4 h-1.5 rounded-sm"
+                                          style={{ backgroundColor: t.previewAccent }}
+                                        />
+                                      </div>
+                                    ))}
+                                  </div>
                                 </div>
                               ) : (
-                                <div className="flex flex-col gap-1 flex-1">
-                                  {[0, 1].map((idx) => (
-                                    <div
-                                      key={idx}
-                                      className="flex-1 rounded-sm px-1.5 flex items-center justify-between border border-black/5"
-                                      style={{
-                                        backgroundColor:
-                                          t.previewLayout === 'ledger' && idx === 1
-                                            ? 'transparent'
-                                            : t.previewCardBg,
-                                      }}
-                                    >
-                                      <span
-                                        className="w-10 h-1 rounded-full opacity-45"
-                                        style={{ backgroundColor: t.isDark ? '#fff' : '#0f172a' }}
-                                      />
-                                      <span
-                                        className="w-4 h-1.5 rounded-sm"
-                                        style={{ backgroundColor: t.previewAccent }}
-                                      />
+                                <>
+                                  {/* Mini Header Bar */}
+                                  <div
+                                    className="h-3 rounded-sm w-full flex items-center justify-between px-1.5"
+                                    style={{ backgroundColor: t.previewHeader }}
+                                  >
+                                    <span className="w-8 h-1 rounded-full bg-white/85" />
+                                    <span className="w-2 h-2 rounded-full bg-white/75" />
+                                  </div>
+
+                                  {/* Mini Body Preview */}
+                                  {t.previewLayout === 'grid' ? (
+                                    <div className="grid grid-cols-2 gap-1 flex-1">
+                                      {[0, 1].map((idx) => (
+                                        <div
+                                          key={idx}
+                                          className="rounded-sm p-1 flex flex-col justify-between border border-black/5"
+                                          style={{ backgroundColor: t.previewCardBg }}
+                                        >
+                                          <span
+                                            className="w-7 h-1 rounded-full opacity-40"
+                                            style={{ backgroundColor: t.isDark ? '#fff' : '#0f172a' }}
+                                          />
+                                          <span
+                                            className="w-4 h-1.5 rounded-sm self-end"
+                                            style={{ backgroundColor: t.previewAccent }}
+                                          />
+                                        </div>
+                                      ))}
                                     </div>
-                                  ))}
-                                </div>
+                                  ) : (
+                                    <div className="flex flex-col gap-1 flex-1">
+                                      {[0, 1].map((idx) => (
+                                        <div
+                                          key={idx}
+                                          className="flex-1 rounded-sm px-1.5 flex items-center justify-between border border-black/5"
+                                          style={{
+                                            backgroundColor:
+                                              t.previewLayout === 'ledger' && idx === 1
+                                                ? 'transparent'
+                                                : t.previewCardBg,
+                                          }}
+                                        >
+                                          <span
+                                            className="w-10 h-1 rounded-full opacity-45"
+                                            style={{ backgroundColor: t.isDark ? '#fff' : '#0f172a' }}
+                                          />
+                                          <span
+                                            className="w-4 h-1.5 rounded-sm"
+                                            style={{ backgroundColor: t.previewAccent }}
+                                          />
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </>
                               )}
                             </div>
 
