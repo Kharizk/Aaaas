@@ -44,7 +44,7 @@ import {
   DESKTOP_WIDGET_CATALOG,
   DEFAULT_ACTIVE_WIDGETS,
 } from './components/DesktopWidgets';
-import { Product, Unit, Branch, DailySales, User, Permission, CatalogProject } from './types';
+import { Product, Unit, Branch, DailySales, User, Permission, CatalogProject, SavedTagList } from './types';
 import { db } from './services/supabase';
 import {
   Package, Ruler, LayoutDashboard, FileText, DollarSign,
@@ -299,6 +299,7 @@ const AppContent: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [dbStatus, setDbStatus] = useState<'connecting' | 'connected' | 'error'>('connecting');
   const [targetListParams, setTargetListParams] = useState<{ listId: string; rowId?: string } | null>(null);
+  const [targetTagList, setTargetTagList] = useState<SavedTagList | null>(null);
   const [units, setUnits] = useState<Unit[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -1027,6 +1028,11 @@ const AppContent: React.FC = () => {
     handleOpenApp('list');
   };
 
+  const handleOpenPriceTagsWithList = useCallback((tagList: SavedTagList) => {
+    setTargetTagList(tagList);
+    handleOpenApp('price_tags');
+  }, [handleOpenApp]);
+
   const toggleFullScreen = () => {
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen().catch(() => {});
@@ -1316,6 +1322,7 @@ const AppContent: React.FC = () => {
             branches={currentUser.role === 'admin' ? branches : branches.filter(b => b.id === currentUser.branchId)}
             onNewProductsAdded={fetchData}
             onOpenAuditReview={() => handleOpenApp('inventory_audit')}
+            onOpenPriceTags={handleOpenPriceTagsWithList}
             suppressPrint={activeWindowId !== null && activeWindowId !== 'list'}
             initialListParams={targetListParams}
             clearInitialParams={() => setTargetListParams(null)}
@@ -1366,7 +1373,15 @@ const AppContent: React.FC = () => {
       case 'users':
         return <UserManager currentUser={currentUser} branches={branches} />;
       case 'price_tags':
-        return <PriceTagGenerator products={products} setProducts={setProducts} units={units} />;
+        return (
+          <PriceTagGenerator
+            products={products}
+            setProducts={setProducts}
+            units={units}
+            initialTagList={targetTagList}
+            clearInitialTagList={() => setTargetTagList(null)}
+          />
+        );
       case 'offers':
         return <OfferGenerator products={products} units={units} />;
       case 'price_groups':

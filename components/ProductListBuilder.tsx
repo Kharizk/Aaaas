@@ -26,12 +26,13 @@ interface ProductListBuilderProps {
   branches?: Branch[];
   onNewProductsAdded?: () => void;
   onOpenAuditReview?: () => void;
+  onOpenPriceTags?: (tagList: SavedTagList) => void;
   suppressPrint?: boolean;
   initialListParams?: { listId: string, rowId?: string } | null;
   clearInitialParams?: () => void;
 }
 
-export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products, setProducts, units, setUnits, branches = [], onNewProductsAdded, onOpenAuditReview, suppressPrint = false, initialListParams, clearInitialParams }) => {
+export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products, setProducts, units, setUnits, branches = [], onNewProductsAdded, onOpenAuditReview, onOpenPriceTags, suppressPrint = false, initialListParams, clearInitialParams }) => {
   const { notify } = useNotification();
   const generateId = () => crypto.randomUUID();
   const defaultUnitId = useMemo(() => {
@@ -393,7 +394,71 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
     await commitSaveList(preparedRows, []);
   };
 
-  const handleConfirmSaveNewProducts = async (includeNewProducts: boolean) => {
+  const buildAndSaveTagListsForProducts = async (
+    selectedItems: Product[],
+    baseTitle: string
+  ): Promise<SavedTagList[]> => {
+    const CHUNK_SIZE = 16;
+    const totalPages = Math.max(1, Math.ceil(selectedItems.length / CHUNK_SIZE));
+    const defaultStyles: SavedTagList['styles'] = {
+      nameFontSize: 14,
+      priceFontSize: 28,
+      unitFontSize: 12,
+      cartonPriceFontSize: 10,
+      nameColor: '#000000',
+      priceColor: '#DC2626',
+      unitColor: '#6B7280',
+      currencyColor: '#000000',
+      originalPriceColor: '#EF4444',
+      showLogo: true,
+      logoUrl: null,
+      logoSize: 30,
+      topMargin: 0,
+      bottomMargin: 0,
+      leftMargin: 0,
+      rightMargin: 0,
+      tagHeight: 37,
+      showBorder: true,
+      showUnit: true,
+      showOriginalPrice: false,
+      template: 'classic_vertical',
+      backgroundColor: '#ffffff',
+      currencySymbolType: 'icon',
+      currencySymbolImage: null,
+      currencySymbolSize: 14,
+      currencySymbolPosition: 'after',
+      currencySymbolMargin: 4,
+    };
+
+    const createdLists: SavedTagList[] = [];
+    for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
+      const slice = selectedItems.slice(pageIdx * CHUNK_SIZE, (pageIdx + 1) * CHUNK_SIZE);
+      const pageSuffix = totalPages > 1 ? ` (صفحة ${pageIdx + 1}/${totalPages})` : '';
+      const tagList: SavedTagList = {
+        id: crypto.randomUUID(),
+        name: `${baseTitle}${pageSuffix}`,
+        date: new Date().toISOString(),
+        tags: slice.map(p => ({
+          id: crypto.randomUUID(),
+          productId: p.id,
+          name: p.name,
+          price: p.price || '0',
+          ...(p.cartonPrice ? { cartonPrice: p.cartonPrice, showCartonPrice: true } : {}),
+          unitName: units.find(u => u.id === p.unitId)?.name || '',
+          originalPrice: '',
+        })),
+        styles: defaultStyles,
+      };
+      await db.tagLists.upsert(tagList);
+      createdLists.push(tagList);
+    }
+    return createdLists;
+  };
+
+  const handleConfirmSaveNewProducts = async (
+    includeNewProducts: boolean,
+    openInLabels = false
+  ) => {
     const { items, preparedRows } = saveNewProductsModal;
     if (!includeNewProducts) {
       await commitSaveList(preparedRows, []);
@@ -433,6 +498,11 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
       });
     });
 
+    if (openInLabels && productsToInsert.length === 0) {
+      notify('حدد صنفاً واحداً على الأقل لإضافته للملصقات', 'warning');
+      return;
+    }
+
     const syncedRows = preparedRows.map(r => {
       const upd = rowUpdates.get(r.id);
       if (!upd) return r;
@@ -440,6 +510,29 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
     });
 
     await commitSaveList(syncedRows, productsToInsert);
+
+    if (openInLabels && productsToInsert.length > 0) {
+      try {
+        const baseTitle = `${listName.trim() || 'أصناف جديدة'} - ${listDate}`;
+        const createdLists = await buildAndSaveTagListsForProducts(productsToInsert, baseTitle);
+        if (createdLists.length > 0) {
+          if (onOpenPriceTags) {
+            onOpenPriceTags(createdLists[0]);
+            if (createdLists.length > 1) {
+              notify(
+                `تم إنشاء ${createdLists.length} صفحات ملصقات — صفحة 1 مفتوحة الآن وباقي الصفحات محفوظة في مشاريع الملصقات`,
+                'info'
+              );
+            }
+          } else {
+            notify(`تم إنشاء قائمة ملصقات لـ ${productsToInsert.length} صنف جديد`, 'success');
+          }
+        }
+      } catch (err) {
+        console.error('Error creating labels for new products:', err);
+        notify('تم حفظ الأصناف ولكن تعذر إنشاء قائمة الملصقات', 'error');
+      }
+    }
   };
 
   // ... (Keep existing Excel and AI functions as is) ...
@@ -960,21 +1053,14 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
 
           if (action === 'add_and_label') {
               try {
-                  const tagList: SavedTagList = {
-                      id: crypto.randomUUID(),
-                      name: `استيراد تلقائي - ${new Date().toLocaleDateString('en-US')}`,
-                      date: new Date().toISOString(),
-                      tags: selectedItems.map(p => ({
-                          id: crypto.randomUUID(), productId: p.id, name: p.name, price: p.price || '0',
-                          unitName: units.find(u => u.id === p.unitId)?.name || '', originalPrice: ''
-                      })),
-                      styles: {
-                          nameFontSize: 14, priceFontSize: 28, nameColor: '#000000', priceColor: '#DC2626', unitColor: '#6B7280', currencyColor: '#000000', originalPriceColor: '#EF4444', showLogo: true, logoUrl: null, logoSize: 30, topMargin: 0, bottomMargin: 0, leftMargin: 0, rightMargin: 0, tagHeight: 37, showBorder: true, showUnit: true, showOriginalPrice: false, template: 'classic_vertical', backgroundColor: '#ffffff',
-                          currencySymbolType: 'icon', currencySymbolImage: null, currencySymbolSize: 14, currencySymbolPosition: 'after', currencySymbolMargin: 4, unitFontSize: 10
-                      }
-                  };
-                  await db.tagLists.upsert(tagList);
-                  notify("تمت إضافة المنتجات وإنشاء قائمة ملصقات", "success");
+                  const createdLists = await buildAndSaveTagListsForProducts(
+                    selectedItems,
+                    `استيراد تلقائي - ${new Date().toLocaleDateString('en-US')}`
+                  );
+                  if (createdLists.length > 0 && onOpenPriceTags) {
+                    onOpenPriceTags(createdLists[0]);
+                  }
+                  notify("تمت إضافة المنتجات وفتحها في الملصقات مباشرة", "success");
               } catch (e) { notify("فشل إنشاء الملصقات", "error"); }
           } else {
               notify(`تمت إضافة ${selectedItems.length} منتج جديد`, "success");
@@ -2527,23 +2613,32 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                           حفظ السند فقط (بدون إضافة الأصناف للقاعدة)
                       </button>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                           <button
                             type="button"
                             disabled={isSaving}
                             onClick={() => setSaveNewProductsModal({ open: false, items: [], preparedRows: [], search: '' })}
-                            className="px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-gray-600 hover:bg-gray-100 text-xs font-bold transition-colors"
+                            className="px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-gray-600 hover:bg-gray-100 text-xs font-bold transition-colors whitespace-nowrap"
                           >
                               إلغاء
                           </button>
                           <button
                             type="button"
                             disabled={isSaving}
-                            onClick={() => handleConfirmSaveNewProducts(true)}
-                            className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-2 shadow-md transition-all disabled:opacity-50"
+                            onClick={() => handleConfirmSaveNewProducts(true, false)}
+                            className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-2 shadow-sm transition-all disabled:opacity-50 whitespace-nowrap"
                           >
                               {isSaving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
                               <span>حفظ الأصناف ({saveNewProductsModal.items.filter(i => i.selected).length}) والسند</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSaving || saveNewProductsModal.items.filter(i => i.selected).length === 0}
+                            onClick={() => handleConfirmSaveNewProducts(true, true)}
+                            className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black flex items-center gap-2 shadow-md transition-all disabled:opacity-50 whitespace-nowrap"
+                          >
+                              {isSaving ? <Loader2 size={15} className="animate-spin" /> : <Tag size={15} />}
+                              <span>إضافة للملصقات مباشر ({saveNewProductsModal.items.filter(i => i.selected).length})</span>
                           </button>
                       </div>
                   </div>

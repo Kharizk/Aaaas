@@ -62,6 +62,8 @@ interface PriceTagGeneratorProps {
   products: Product[];
   setProducts?: React.Dispatch<React.SetStateAction<Product[]>>;
   units: Unit[];
+  initialTagList?: SavedTagList | null;
+  clearInitialTagList?: () => void;
 }
 
 const generateId = () => {
@@ -70,7 +72,13 @@ const generateId = () => {
     : Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
 };
 
-export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, setProducts, units }) => {
+export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({
+  products,
+  setProducts,
+  units,
+  initialTagList,
+  clearInitialTagList,
+}) => {
   const { settings } = useSystemSettings();
   const [selectedTags, setSelectedTags] = useState<SelectedTag[]>([]);
   const [activeTagIds, setActiveTagIds] = useState<string[]>([]);
@@ -335,6 +343,29 @@ export const PriceTagGenerator: React.FC<PriceTagGeneratorProps> = ({ products, 
     setHasStarted(true);
     addToast("تم تحميل المشروع", "success");
   };
+
+  useEffect(() => {
+    if (!initialTagList) return;
+    setListName(initialTagList.name);
+    setSelectedTags(initialTagList.tags || []);
+    setActiveListId(initialTagList.id);
+    if (initialTagList.styles) {
+      setGlobalStyles(prev => ({
+        ...prev,
+        ...initialTagList.styles,
+        currencySymbolImage: initialTagList.styles?.currencySymbolImage || settings.currencySymbolImage || null,
+        previewZoom: prev.previewZoom,
+      }));
+    }
+    setShowSavedLists(false);
+    setActiveTagIds([]);
+    setInlineEdit(null);
+    setQuickEditTagId(null);
+    setHasStarted(true);
+    fetchSavedLists();
+    addToast(`تمت إضافة ${initialTagList.tags?.length || 0} صنف جديد إلى الملصقات مباشرة`, 'success');
+    clearInitialTagList?.();
+  }, [initialTagList]);
 
   const deleteProject = async (id: string) => {
     setConfirmDialog({
