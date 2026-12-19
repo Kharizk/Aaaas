@@ -99,11 +99,13 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
   };
   const [saveNewProductsModal, setSaveNewProductsModal] = useState<{
     open: boolean;
+    mode: 'save' | 'scan';
     items: SaveNewProductDraft[];
     preparedRows: ListRow[];
     search: string;
   }>({
     open: false,
+    mode: 'save',
     items: [],
     preparedRows: [],
     search: '',
@@ -313,7 +315,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
         rows: rowsToSave
       });
       setActiveListId(listId);
-      setSaveNewProductsModal({ open: false, items: [], preparedRows: [], search: '' });
+      setSaveNewProductsModal({ open: false, mode: 'save', items: [], preparedRows: [], search: '' });
 
       if (newProductsToPersist.length > 0) {
         notify(`تم حفظ السند بنجاح وإضافة ${newProductsToPersist.length} صنف جديد بأسعارها إلى قاعدة البيانات`, 'success');
@@ -327,26 +329,38 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
     }
   };
 
-  const handleSave = async () => {
-    const validRows = rows.filter(r => r.name.trim());
-    if (validRows.length === 0) { notify("لا توجد بيانات صالحة للحفظ", "warning"); return; }
+  const productLookupSets = useMemo(() => {
+    const codes = new Set<string>();
+    const names = new Set<string>();
+    const normNames = new Set<string>();
+    products.forEach(p => {
+      if (p.code?.trim()) codes.add(p.code.trim().toLowerCase());
+      if (p.name?.trim()) {
+        names.add(p.name.trim().toLowerCase());
+        normNames.add(normalizeArabicHeader(p.name.trim()));
+      }
+    });
+    return { codes, names, normNames };
+  }, [products]);
 
-    // اكتشاف الأصناف الجديدة غير المسجلة في قاعدة البيانات لعرض شاشة إدخال أسعارها
+  const detectUnregisteredProducts = (validRows: ListRow[]) => {
     const newDrafts: SaveNewProductDraft[] = [];
     const draftByKey = new Map<string, SaveNewProductDraft>();
 
     const preparedRows = validRows.map((row, idx) => {
       const cleanCode = (row.code || '').trim();
       const cleanName = row.name.trim();
+      const lowerCode = cleanCode.toLowerCase();
+      const lowerName = cleanName.toLowerCase();
       const normName = normalizeArabicHeader(cleanName);
-      const existing = products.find(p =>
-        (cleanCode && p.code && p.code.trim().toLowerCase() === cleanCode.toLowerCase()) ||
-        p.name.trim().toLowerCase() === cleanName.toLowerCase() ||
-        normalizeArabicHeader(p.name) === normName
-      );
 
-      if (!existing) {
-        const dedupeKey = cleanCode ? `code:${cleanCode.toLowerCase()}` : `name:${normName}`;
+      const exists =
+        (lowerCode !== '' && productLookupSets.codes.has(lowerCode)) ||
+        productLookupSets.names.has(lowerName) ||
+        (normName !== '' && productLookupSets.normNames.has(normName));
+
+      if (!exists) {
+        const dedupeKey = cleanCode ? `code:${lowerCode}` : `name:${normName || lowerName}`;
         const existingDraft = draftByKey.get(dedupeKey);
         const qtyNum = row.qty !== '' && !isNaN(Number(row.qty)) ? Number(row.qty) : 0;
 
@@ -358,7 +372,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
 
         const finalCode = cleanCode || `INV-${Date.now().toString().slice(-6)}-${idx + 1}`;
         const cachedImportPrices =
-          (cleanCode && importedPricesRef.current.get(`code:${cleanCode.toLowerCase()}`)) ||
+          (cleanCode && importedPricesRef.current.get(`code:${lowerCode}`)) ||
           importedPricesRef.current.get(`name:${normName}`);
 
         const draft: SaveNewProductDraft = {
@@ -381,9 +395,61 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
       return row;
     });
 
+    return { newDrafts, preparedRows };
+  };
+
+  const unregisteredCount = useMemo(() => {
+    const seenKeys = new Set<string>();
+    for (const row of rows) {
+      const cleanName = row.name.trim();
+      if (!cleanName) continue;
+      const cleanCode = (row.code || '').trim();
+      const lowerCode = cleanCode.toLowerCase();
+      const lowerName = cleanName.toLowerCase();
+      const normName = normalizeArabicHeader(cleanName);
+      const exists =
+        (lowerCode !== '' && productLookupSets.codes.has(lowerCode)) ||
+        productLookupSets.names.has(lowerName) ||
+        (normName !== '' && productLookupSets.normNames.has(normName));
+      if (!exists) {
+        seenKeys.add(cleanCode ? `code:${lowerCode}` : `name:${normName || lowerName}`);
+      }
+    }
+    return seenKeys.size;
+  }, [rows, productLookupSets]);
+
+  const handleScanUnregisteredProducts = () => {
+    const validRows = rows.filter(r => r.name.trim());
+    if (validRows.length === 0) {
+      notify("لا توجد أصناف في الجرد الحالي للبحث عنها", "warning");
+      return;
+    }
+
+    const { newDrafts, preparedRows } = detectUnregisteredProducts(validRows);
+    if (newDrafts.length === 0) {
+      notify("جميع الأصناف في الجرد الحالي مسجلة بالفعل في قاعدة البيانات", "success");
+      return;
+    }
+
+    setSaveNewProductsModal({
+      open: true,
+      mode: 'scan',
+      items: newDrafts,
+      preparedRows,
+      search: '',
+    });
+  };
+
+  const handleSave = async () => {
+    const validRows = rows.filter(r => r.name.trim());
+    if (validRows.length === 0) { notify("لا توجد بيانات صالحة للحفظ", "warning"); return; }
+
+    const { newDrafts, preparedRows } = detectUnregisteredProducts(validRows);
+
     if (newDrafts.length > 0) {
       setSaveNewProductsModal({
         open: true,
+        mode: 'save',
         items: newDrafts,
         preparedRows,
         search: '',
@@ -498,8 +564,13 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
       });
     });
 
-    if (openInLabels && productsToInsert.length === 0) {
-      notify('حدد صنفاً واحداً على الأقل لإضافته للملصقات', 'warning');
+    if (productsToInsert.length === 0 && (openInLabels || saveNewProductsModal.mode === 'scan')) {
+      notify(
+        openInLabels
+          ? 'حدد صنفاً واحداً على الأقل لإضافته للملصقات'
+          : 'حدد صنفاً واحداً على الأقل لإضافته لقاعدة البيانات',
+        'warning'
+      );
       return;
     }
 
@@ -509,7 +580,28 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
       return { ...r, code: upd.code, name: upd.name, unitId: upd.unitId };
     });
 
-    await commitSaveList(syncedRows, productsToInsert);
+    if (saveNewProductsModal.mode === 'scan') {
+      setIsSaving(true);
+      try {
+        await Promise.all(productsToInsert.map(p => db.products.upsert(p)));
+        setProducts?.(prev => [...prev, ...productsToInsert]);
+        if (onNewProductsAdded) onNewProductsAdded();
+        setRows(prev => {
+          const updatedMap = new Map(syncedRows.map(r => [r.id, r]));
+          return prev.map(r => updatedMap.get(r.id) || r);
+        });
+        setSaveNewProductsModal({ open: false, mode: 'save', items: [], preparedRows: [], search: '' });
+        notify(`تمت إضافة ${productsToInsert.length} صنف جديد إلى قاعدة البيانات بنجاح`, 'success');
+      } catch (e) {
+        notify('فشل إضافة الأصناف إلى قاعدة البيانات', 'error');
+        setIsSaving(false);
+        return;
+      } finally {
+        setIsSaving(false);
+      }
+    } else {
+      await commitSaveList(syncedRows, productsToInsert);
+    }
 
     if (openInLabels && productsToInsert.length > 0) {
       try {
@@ -1573,6 +1665,23 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
 
                     <button
                         type="button"
+                        onClick={handleScanUnregisteredProducts}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all shadow-sm flex items-center gap-1.5 whitespace-nowrap shrink-0 border ${
+                            unregisteredCount > 0
+                                ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                                : 'bg-white text-slate-700 border-gray-200 hover:bg-gray-50'
+                        }`}
+                        title="عرض جميع الأصناف غير المسجلة في قاعدة البيانات من الجرد الحالي لإضافتها أو طباعة ملصقاتها"
+                    >
+                        <Search size={15}/>
+                        <span>
+                            {unregisteredCount > 0
+                                ? `أصناف غير مسجلة (${unregisteredCount})`
+                                : 'فحص الأصناف الجديدة'}
+                        </span>
+                    </button>
+                    <button
+                        type="button"
                         onClick={() => openQuickAddModal()}
                         className="px-3.5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-black hover:bg-emerald-700 transition-all shadow-sm flex items-center gap-1.5 whitespace-nowrap shrink-0"
                         title="إضافة منتج جديد وإدراجه تلقائياً في قاعدة البيانات"
@@ -2351,13 +2460,15 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                                   أصناف جديدة غير مسجلة ({saveNewProductsModal.items.length})
                               </h3>
                               <p className="text-[11px] sm:text-xs text-emerald-100 font-semibold">
-                                  أضف أسعار البيع للأصناف الجديدة ليتم حفظها في قاعدة البيانات وحفظ الجرد معاً
+                                  {saveNewProductsModal.mode === 'scan'
+                                    ? 'كافة الأصناف غير المسجلة في قاعدة البيانات ضمن الجرد الحالي — أضف أسعارها لحفظها في القاعدة أو إرسالها للملصقات مباشر'
+                                    : 'أضف أسعار البيع للأصناف الجديدة ليتم حفظها في قاعدة البيانات وحفظ الجرد معاً'}
                               </p>
                           </div>
                       </div>
                       <button
                         type="button"
-                        onClick={() => setSaveNewProductsModal({ open: false, items: [], preparedRows: [], search: '' })}
+                        onClick={() => setSaveNewProductsModal({ open: false, mode: 'save', items: [], preparedRows: [], search: '' })}
                         className="p-2 rounded-full hover:bg-white/15 transition-colors"
                       >
                           <X size={20} />
@@ -2604,32 +2715,42 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
 
                   {/* Footer Actions */}
                   <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
-                      <button
-                        type="button"
-                        disabled={isSaving}
-                        onClick={() => handleConfirmSaveNewProducts(false)}
-                        className="px-4 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-700 hover:bg-gray-100 text-xs font-bold transition-colors disabled:opacity-50"
-                      >
-                          حفظ السند فقط (بدون إضافة الأصناف للقاعدة)
-                      </button>
+                      {saveNewProductsModal.mode === 'save' ? (
+                        <button
+                          type="button"
+                          disabled={isSaving}
+                          onClick={() => handleConfirmSaveNewProducts(false)}
+                          className="px-4 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-700 hover:bg-gray-100 text-xs font-bold transition-colors disabled:opacity-50"
+                        >
+                            حفظ السند فقط (بدون إضافة الأصناف للقاعدة)
+                        </button>
+                      ) : (
+                        <span className="text-xs font-bold text-gray-500">
+                            تم العثور على {saveNewProductsModal.items.length} صنف غير مسجل في قاعدة البيانات
+                        </span>
+                      )}
 
                       <div className="flex items-center gap-2 flex-wrap">
                           <button
                             type="button"
                             disabled={isSaving}
-                            onClick={() => setSaveNewProductsModal({ open: false, items: [], preparedRows: [], search: '' })}
+                            onClick={() => setSaveNewProductsModal({ open: false, mode: 'save', items: [], preparedRows: [], search: '' })}
                             className="px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-gray-600 hover:bg-gray-100 text-xs font-bold transition-colors whitespace-nowrap"
                           >
                               إلغاء
                           </button>
                           <button
                             type="button"
-                            disabled={isSaving}
+                            disabled={isSaving || (saveNewProductsModal.mode === 'scan' && saveNewProductsModal.items.filter(i => i.selected).length === 0)}
                             onClick={() => handleConfirmSaveNewProducts(true, false)}
                             className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-2 shadow-sm transition-all disabled:opacity-50 whitespace-nowrap"
                           >
                               {isSaving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
-                              <span>حفظ الأصناف ({saveNewProductsModal.items.filter(i => i.selected).length}) والسند</span>
+                              <span>
+                                {saveNewProductsModal.mode === 'scan'
+                                  ? `إضافة للقاعدة (${saveNewProductsModal.items.filter(i => i.selected).length})`
+                                  : `حفظ الأصناف (${saveNewProductsModal.items.filter(i => i.selected).length}) والسند`}
+                              </span>
                           </button>
                           <button
                             type="button"
