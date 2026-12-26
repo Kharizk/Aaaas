@@ -246,9 +246,11 @@ export type Permission =
 export interface User {
   id: string;
   username: string;
+  email?: string;
   password?: string;
   fullName: string;
   role: 'admin' | 'user';
+  isOwner?: boolean;
   branchId?: string;
   permissions: Permission[];
   isActive: boolean;

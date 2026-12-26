@@ -1,6 +1,7 @@
 
 import { initializeApp } from "firebase/app";
-import { getAuth, GoogleAuthProvider, signInWithPopup } from "firebase/auth";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut as firebaseSignOut } from "firebase/auth";
+import { SUPER_OWNER_EMAIL } from "../utils/workspaceContext";
 import { 
   getFirestore, 
   collection, 
@@ -128,89 +129,161 @@ export const db = {
       } catch (e) { return false; }
   },
   auth: {
+    async signOut() {
+        if (!auth) return;
+        try {
+            await firebaseSignOut(auth);
+        } catch {
+            // ignore sign-out errors
+        }
+    },
     async loginWithGoogle() {
         if (!auth) {
             const err = new Error("Firebase Auth is not initialized");
             (err as any).code = 'auth/configuration-not-found';
             throw err;
         }
+        const OWNER_PERMISSIONS = [
+            'manage_users', 'view_dashboard', 'view_products', 'manage_products',
+            'manage_branches', 'record_sales', 'view_reports', 'view_advanced_reports',
+            'manage_settlements', 'print_labels', 'manage_settings', 'manage_database',
+            'manage_returns', 'manage_expenses', 'manage_customers', 'manage_suppliers',
+            'manage_purchase_orders'
+        ];
         try {
             const provider = new GoogleAuthProvider();
             provider.setCustomParameters({ prompt: 'select_account' });
             const result = await signInWithPopup(auth, provider);
-            const user = result.user;
-            
-            // Check if user exists in our users collection by email
-            try {
-                const q = query(collection(firestore, "users"), where("email", "==", user.email));
-                const snapshot = await getDocs(q);
-                
-                if (snapshot.empty) {
-                    const newUserId = user.uid;
-                    const newUser = {
-                        id: newUserId,
-                        username: user.email?.split('@')[0] || 'user',
-                        email: user.email,
-                        fullName: user.displayName || 'مستخدم جديد',
-                        role: 'admin',
-                        isActive: true,
-                        permissions: ['manage_users', 'view_dashboard', 'view_products', 'manage_products', 'manage_branches', 'record_sales', 'view_reports', 'manage_settlements', 'print_labels', 'manage_settings', 'manage_database']
-                    };
-                    await setDoc(doc(firestore, "users", newUserId), newUser);
-                    return newUser;
-                }
-                
-                return { id: snapshot.docs[0].id, ...sanitizeData(snapshot.docs[0].data()) };
-            } catch (dbErr) {
-                return {
-                    id: user.uid,
-                    username: user.email?.split('@')[0] || 'user',
-                    email: user.email,
-                    fullName: user.displayName || 'مستخدم جديد',
-                    role: 'admin',
-                    isActive: true,
-                    permissions: ['manage_users', 'view_dashboard', 'view_products', 'manage_products', 'manage_branches', 'record_sales', 'view_reports', 'manage_settlements', 'print_labels', 'manage_settings', 'manage_database']
-                };
+            const fbUser = result.user;
+            const rawEmail = (fbUser.email || '').trim();
+            const normalizedEmail = rawEmail.toLowerCase();
+
+            if (!normalizedEmail || fbUser.emailVerified === false) {
+                await firebaseSignOut(auth).catch(() => {});
+                const err = new Error("Google account email is missing or unverified");
+                (err as any).code = 'app/email-unverified';
+                throw err;
             }
+
+            const isFixedOwner = normalizedEmail === SUPER_OWNER_EMAIL.toLowerCase();
+            const usersCol = collection(firestore, "users");
+            const nowIso = new Date().toISOString();
+
+            // Look up existing user by email (normalized or exact), username, or Firebase UID
+            let existingDoc: { id: string; data: any } | null = null;
+            try {
+                const byEmailLower = await getDocs(query(usersCol, where("email", "==", normalizedEmail)));
+                if (!byEmailLower.empty) {
+                    existingDoc = { id: byEmailLower.docs[0].id, data: sanitizeData(byEmailLower.docs[0].data()) };
+                } else if (rawEmail !== normalizedEmail) {
+                    const byEmailRaw = await getDocs(query(usersCol, where("email", "==", rawEmail)));
+                    if (!byEmailRaw.empty) {
+                        existingDoc = { id: byEmailRaw.docs[0].id, data: sanitizeData(byEmailRaw.docs[0].data()) };
+                    }
+                }
+                if (!existingDoc) {
+                    const byUsername = await getDocs(query(usersCol, where("username", "==", normalizedEmail)));
+                    if (!byUsername.empty) {
+                        existingDoc = { id: byUsername.docs[0].id, data: sanitizeData(byUsername.docs[0].data()) };
+                    }
+                }
+                if (!existingDoc) {
+                    const byUid = await getDoc(doc(firestore, "users", fbUser.uid));
+                    if (byUid.exists()) {
+                        existingDoc = { id: byUid.id, data: sanitizeData(byUid.data()) };
+                    }
+                }
+            } catch (lookupErr) {
+                if (!isFixedOwner) {
+                    await firebaseSignOut(auth).catch(() => {});
+                    throw lookupErr;
+                }
+            }
+
+            // Fixed App Owner (kk.rizk@gmail.com): always guaranteed full admin & owner privileges
+            if (isFixedOwner) {
+                const ownerId = existingDoc?.id || fbUser.uid;
+                const ownerRecord = {
+                    ...(existingDoc?.data || {}),
+                    id: ownerId,
+                    username: existingDoc?.data?.username || normalizedEmail,
+                    email: normalizedEmail,
+                    fullName: existingDoc?.data?.fullName || fbUser.displayName || 'مالك التطبيق',
+                    role: 'admin' as const,
+                    isOwner: true,
+                    isActive: true,
+                    permissions: OWNER_PERMISSIONS,
+                    lastLogin: nowIso,
+                };
+                try {
+                    await setDoc(doc(firestore, "users", ownerId), ownerRecord);
+                } catch (syncErr) {
+                    console.warn("Owner profile sync warning:", syncErr);
+                }
+                return ownerRecord;
+            }
+
+            // Non-owner Google accounts: must be pre-registered by the owner/admin in Firestore users
+            if (!existingDoc) {
+                await firebaseSignOut(auth).catch(() => {});
+                const err = new Error("Unauthorized Google account");
+                (err as any).code = 'app/user-not-authorized';
+                throw err;
+            }
+
+            if (existingDoc.data.role !== 'admin' && !existingDoc.data.isActive) {
+                await firebaseSignOut(auth).catch(() => {});
+                const err = new Error("Inactive account");
+                (err as any).code = 'app/user-inactive';
+                throw err;
+            }
+
+            try {
+                await updateDoc(doc(firestore, "users", existingDoc.id), {
+                    email: normalizedEmail,
+                    lastLogin: nowIso,
+                });
+            } catch {
+                // ignore non-critical lastLogin update failure
+            }
+
+            return {
+                ...existingDoc.data,
+                id: existingDoc.id,
+                email: normalizedEmail,
+                lastLogin: nowIso,
+            };
         } catch (error: any) {
             console.warn("Google Sign-In note:", error?.code || error?.message);
             throw error;
         }
     },
-    async login(username: string) {
-        try {
-            const q = query(collection(firestore, "users"), where("username", "==", username));
-            const snapshot = await getDocs(q);
-            if (snapshot.empty) {
-                if (username === 'admin') {
-                    return {
-                        id: 'default-admin',
-                        username: 'admin',
-                        password: 'admin123',
-                        fullName: 'المدير العام',
-                        role: 'admin',
-                        isActive: true,
-                        permissions: ['manage_users', 'view_dashboard', 'view_products', 'manage_products', 'manage_branches', 'record_sales', 'view_reports', 'manage_settlements', 'print_labels', 'manage_settings', 'manage_database']
-                    };
-                }
-                return null;
-            }
-            return { id: snapshot.docs[0].id, ...sanitizeData(snapshot.docs[0].data()) };
-        } catch (e) {
-            console.warn("Login query fallback:", e);
-            if (username === 'admin') {
-                return {
-                    id: 'default-admin',
-                    username: 'admin',
-                    password: 'admin123',
-                    fullName: 'المدير العام',
-                    role: 'admin',
-                    isActive: true,
-                    permissions: ['manage_users', 'view_dashboard', 'view_products', 'manage_products', 'manage_branches', 'record_sales', 'view_reports', 'manage_settlements', 'print_labels', 'manage_settings', 'manage_database']
-                };
-            }
-            return null;
+    async login(identifier: string) {
+        const clean = identifier.trim();
+        if (!clean) return null;
+        const usersCol = collection(firestore, "users");
+        const byUsername = await getDocs(query(usersCol, where("username", "==", clean)));
+        if (!byUsername.empty) {
+            return { id: byUsername.docs[0].id, ...sanitizeData(byUsername.docs[0].data()) };
         }
+        const lower = clean.toLowerCase();
+        const byEmailLower = await getDocs(query(usersCol, where("email", "==", lower)));
+        if (!byEmailLower.empty) {
+            return { id: byEmailLower.docs[0].id, ...sanitizeData(byEmailLower.docs[0].data()) };
+        }
+        if (lower !== clean) {
+            const byEmailExact = await getDocs(query(usersCol, where("email", "==", clean)));
+            if (!byEmailExact.empty) {
+                return { id: byEmailExact.docs[0].id, ...sanitizeData(byEmailExact.docs[0].data()) };
+            }
+        }
+        return null;
+    },
+    async getById(userId: string) {
+        if (!userId || userId.startsWith('demo-')) return null;
+        const snap = await getDoc(doc(firestore, "users", userId));
+        if (!snap.exists()) return null;
+        return { id: snap.id, ...sanitizeData(snap.data()) };
     },
     async initAdminIfNeeded() {
         try {

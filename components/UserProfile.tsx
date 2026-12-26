@@ -2,9 +2,10 @@
 import React, { useState } from 'react';
 import { User, ActivityLog } from '../types';
 import { db } from '../services/supabase';
+import { isSuperOwnerUser } from '../utils/workspaceContext';
 import { 
   User as UserIcon, Lock, Save, Loader2, ShieldCheck, 
-  Building, CheckCircle2, AlertCircle, History
+  Building, CheckCircle2, AlertCircle, History, Crown
 } from 'lucide-react';
 
 interface UserProfileProps {
@@ -90,11 +91,20 @@ export const UserProfile: React.FC<UserProfileProps> = ({ user, onUpdate }) => {
                 </div>
                 <div>
                     <h1 className="text-2xl font-black text-sap-text">{user.fullName}</h1>
-                    <p className="text-sm text-sap-text-variant font-bold flex items-center gap-2">
-                        @{user.username} 
-                        <span className="px-2 py-0.5 bg-gray-100 rounded text-[10px] uppercase border border-gray-200">
-                            {user.role === 'admin' ? 'مدير عام' : 'مستخدم'}
-                        </span>
+                    <p className="text-sm text-sap-text-variant font-bold flex flex-wrap items-center gap-2">
+                        @{user.username}
+                        {user.email && user.email !== user.username && (
+                            <span className="text-xs font-mono text-gray-400">({user.email})</span>
+                        )}
+                        {isSuperOwnerUser(user) ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-amber-100 text-amber-800 rounded text-[10px] border border-amber-200">
+                                <Crown size={11} /> مالك التطبيق
+                            </span>
+                        ) : (
+                            <span className="px-2 py-0.5 bg-gray-100 rounded text-[10px] uppercase border border-gray-200">
+                                {user.role === 'admin' ? 'مدير عام' : 'مستخدم'}
+                            </span>
+                        )}
                     </p>
                 </div>
             </div>

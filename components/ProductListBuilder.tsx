@@ -56,6 +56,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
   const [printWithHeader, setPrintWithHeader] = useState(true);
   const [printWithFooter, setPrintWithFooter] = useState(true);
   const [printFontSize, setPrintFontSize] = useState(12);
+  const [printTarget, setPrintTarget] = useState<'list' | 'new_products_modal' | 'ai_new_items_modal'>('list');
   const [visibleColumns, setVisibleColumns] = useState({
     code: true, name: true, cartonQty: true, qty: true, unit: true, expiry: true, note: true
   });
@@ -1412,10 +1413,196 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
       return { days: diff, status: 'normal' };
   };
 
+  useEffect(() => {
+    if (printTarget === 'list') return;
+    let finished = false;
+    const resetTarget = () => {
+      if (finished) return;
+      finished = true;
+      setPrintTarget('list');
+    };
+    const handleAfterPrint = () => resetTarget();
+    window.addEventListener('afterprint', handleAfterPrint);
+    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+    let printTimer: ReturnType<typeof setTimeout> | undefined;
+    const rafId = requestAnimationFrame(() => {
+      printTimer = setTimeout(() => {
+        window.print();
+        fallbackTimer = setTimeout(resetTarget, 800);
+      }, 80);
+    });
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (printTimer) clearTimeout(printTimer);
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      window.removeEventListener('afterprint', handleAfterPrint);
+    };
+  }, [printTarget]);
+
+  const handlePrintNewProductsList = () => {
+    if (saveNewProductsModal.items.length === 0) {
+      notify('لا توجد أصناف جديدة للطباعة', 'warning');
+      return;
+    }
+    setPrintTarget('new_products_modal');
+  };
+
+  const handlePrintAiNewItemsList = () => {
+    if (pendingProducts.length === 0) {
+      notify('لا توجد أصناف جديدة للطباعة', 'warning');
+      return;
+    }
+    setPrintTarget('ai_new_items_modal');
+  };
+
   const PrintView = () => {
     if (showBlankSheetModal || suppressPrint) return null;
     const portalNode = document.getElementById('print-container');
     if (!portalNode) return null;
+
+    if (printTarget === 'new_products_modal') {
+      const selectedItems = saveNewProductsModal.items.filter(i => i.selected);
+      const itemsToPrint = selectedItems.length > 0 ? selectedItems : saveNewProductsModal.items;
+      const pricedCount = itemsToPrint.filter(i => Number(i.price) > 0).length;
+      const totalNewStock = itemsToPrint.reduce((sum, i) => sum + (Number(i.stock) || 0), 0);
+
+      return createPortal(
+        <ReportLayout
+          printOnly={true}
+          useGlobalPrintSettings={false}
+          showHeader={printWithHeader}
+          showSignatures={printWithFooter}
+          title="قائمة الأصناف الجديدة غير المسجلة"
+          subtitle={listName || 'جرد جديد'}
+        >
+          {printWithHeader && (
+            <div className="grid grid-cols-2 gap-4 mb-4 font-bold bg-gray-50 p-2.5 border border-sap-border font-mono" style={{ fontSize: `${printFontSize}px` }}>
+              <div className="space-y-1">
+                <div className="flex justify-between"><span>التاريخ:</span> <span>{listDate}</span></div>
+                <div className="flex justify-between"><span>اسم الجرد / السند:</span> <span className="text-sap-primary">{listName || 'جرد جديد'}</span></div>
+              </div>
+              <div className="space-y-1">
+                <div className="flex justify-between"><span>عدد الأصناف الجديدة:</span> <span className="text-sap-primary">{itemsToPrint.length}</span></div>
+                <div className="flex justify-between"><span>الأصناف المُسعّرة:</span> <span>{pricedCount} / {itemsToPrint.length}</span></div>
+                <div className="flex justify-between"><span>إجمالي الكمية:</span> <span className="text-sap-primary">{totalNewStock}</span></div>
+              </div>
+            </div>
+          )}
+          <table className="w-full text-right border-collapse">
+            <thead>
+              <tr className="bg-sap-shell text-white font-black uppercase" style={{ fontSize: `${printFontSize}px` }}>
+                <th className="p-1.5 border border-sap-border w-8 text-center" style={{ backgroundColor: '#1F2937', color: 'white', WebkitPrintColorAdjust: 'exact' }}>#</th>
+                <th className="p-1.5 border border-sap-border w-28" style={{ backgroundColor: '#1F2937', color: 'white', WebkitPrintColorAdjust: 'exact' }}>كود الصنف</th>
+                <th className="p-1.5 border border-sap-border" style={{ backgroundColor: '#1F2937', color: 'white', WebkitPrintColorAdjust: 'exact' }}>اسم الصنف</th>
+                <th className="p-1.5 border border-sap-border w-20 text-center" style={{ backgroundColor: '#1F2937', color: 'white', WebkitPrintColorAdjust: 'exact' }}>الوحدة</th>
+                <th className="p-1.5 border border-sap-border w-16 text-center" style={{ backgroundColor: '#1F2937', color: 'white', WebkitPrintColorAdjust: 'exact' }}>الكمية</th>
+                <th className="p-1.5 border border-sap-border w-24 text-center" style={{ backgroundColor: '#1F2937', color: 'white', WebkitPrintColorAdjust: 'exact' }}>الصلاحية</th>
+                <th className="p-1.5 border border-sap-border w-20 text-center" style={{ backgroundColor: '#1F2937', color: 'white', WebkitPrintColorAdjust: 'exact' }}>سعر البيع</th>
+                <th className="p-1.5 border border-sap-border w-20 text-center" style={{ backgroundColor: '#1F2937', color: 'white', WebkitPrintColorAdjust: 'exact' }}>سعر الكرتون</th>
+                <th className="p-1.5 border border-sap-border w-20 text-center" style={{ backgroundColor: '#1F2937', color: 'white', WebkitPrintColorAdjust: 'exact' }}>التكلفة</th>
+              </tr>
+            </thead>
+            <tbody className="font-bold font-mono" style={{ fontSize: `${printFontSize}px` }}>
+              {itemsToPrint.map((item, idx) => (
+                <tr
+                  key={item.id}
+                  style={{
+                    borderBottom: '1px solid #E2E8F0',
+                    backgroundColor: idx % 2 === 0 ? '#FFFFFF' : '#F9FAFB',
+                    WebkitPrintColorAdjust: 'exact',
+                  }}
+                >
+                  <td className="p-1.5 text-center border-l border-sap-border/50">{idx + 1}</td>
+                  <td className="p-1.5 border-l border-sap-border/50">{item.code || '—'}</td>
+                  <td className="p-1.5 border-l border-sap-border/50 font-sans">{item.name}</td>
+                  <td className="p-1.5 text-center border-l border-sap-border/50 font-sans">{getUnitName(item.unitId)}</td>
+                  <td className="p-1.5 text-center border-l border-sap-border/50">{item.stock > 0 ? item.stock : '—'}</td>
+                  <td className="p-1.5 text-center border-l border-sap-border/50">{item.expiryDate || '—'}</td>
+                  <td className="p-1.5 text-center border-l border-sap-border/50">
+                    {item.price.trim() !== '' && !isNaN(Number(item.price)) ? Number(item.price).toFixed(2) : '—'}
+                  </td>
+                  <td className="p-1.5 text-center border-l border-sap-border/50">
+                    {item.cartonPrice.trim() !== '' && !isNaN(Number(item.cartonPrice)) ? Number(item.cartonPrice).toFixed(2) : '—'}
+                  </td>
+                  <td className="p-1.5 text-center border-l border-sap-border/50">
+                    {item.costPrice.trim() !== '' && !isNaN(Number(item.costPrice)) ? Number(item.costPrice).toFixed(2) : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="font-black border-t-2 border-gray-800" style={{ fontSize: `${printFontSize}px`, backgroundColor: '#F3F4F6', WebkitPrintColorAdjust: 'exact' }}>
+                <td colSpan={4} className="p-1.5 text-right border-l border-sap-border/50">الإجمالي ({itemsToPrint.length} صنف جديد)</td>
+                <td className="p-1.5 text-center font-mono border-l border-sap-border/50">{totalNewStock}</td>
+                <td colSpan={4} className="p-1.5 text-center text-gray-600">مُسعّر: {pricedCount} | غير مُسعّر: {itemsToPrint.length - pricedCount}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </ReportLayout>,
+        portalNode
+      );
+    }
+
+    if (printTarget === 'ai_new_items_modal') {
+      const selectedAi = pendingProducts.filter(p => selectedPendingIds.has(p.id));
+      const itemsToPrint = selectedAi.length > 0 ? selectedAi : pendingProducts;
+
+      return createPortal(
+        <ReportLayout
+          printOnly={true}
+          useGlobalPrintSettings={false}
+          showHeader={printWithHeader}
+          showSignatures={printWithFooter}
+          title="قائمة الأصناف الجديدة المكتشفة"
+          subtitle={listName || 'جرد جديد'}
+        >
+          {printWithHeader && (
+            <div className="grid grid-cols-2 gap-4 mb-4 font-bold bg-gray-50 p-2.5 border border-sap-border font-mono" style={{ fontSize: `${printFontSize}px` }}>
+              <div className="space-y-1">
+                <div className="flex justify-between"><span>التاريخ:</span> <span>{listDate}</span></div>
+                <div className="flex justify-between"><span>اسم الجرد / السند:</span> <span className="text-sap-primary">{listName || 'جرد جديد'}</span></div>
+              </div>
+              <div className="space-y-1">
+                <div className="flex justify-between"><span>عدد الأصناف الجديدة:</span> <span className="text-sap-primary">{itemsToPrint.length}</span></div>
+              </div>
+            </div>
+          )}
+          <table className="w-full text-right border-collapse">
+            <thead>
+              <tr className="bg-sap-shell text-white font-black uppercase" style={{ fontSize: `${printFontSize}px` }}>
+                <th className="p-1.5 border border-sap-border w-10 text-center" style={{ backgroundColor: '#1F2937', color: 'white', WebkitPrintColorAdjust: 'exact' }}>#</th>
+                <th className="p-1.5 border border-sap-border w-32" style={{ backgroundColor: '#1F2937', color: 'white', WebkitPrintColorAdjust: 'exact' }}>كود الصنف</th>
+                <th className="p-1.5 border border-sap-border" style={{ backgroundColor: '#1F2937', color: 'white', WebkitPrintColorAdjust: 'exact' }}>اسم الصنف</th>
+                <th className="p-1.5 border border-sap-border w-24 text-center" style={{ backgroundColor: '#1F2937', color: 'white', WebkitPrintColorAdjust: 'exact' }}>الوحدة</th>
+                <th className="p-1.5 border border-sap-border w-24 text-center" style={{ backgroundColor: '#1F2937', color: 'white', WebkitPrintColorAdjust: 'exact' }}>سعر البيع</th>
+                <th className="p-1.5 border border-sap-border w-32 text-center" style={{ backgroundColor: '#1F2937', color: 'white', WebkitPrintColorAdjust: 'exact' }}>ملاحظات</th>
+              </tr>
+            </thead>
+            <tbody className="font-bold font-mono" style={{ fontSize: `${printFontSize}px` }}>
+              {itemsToPrint.map((product, idx) => (
+                <tr
+                  key={product.id}
+                  style={{
+                    borderBottom: '1px solid #E2E8F0',
+                    backgroundColor: idx % 2 === 0 ? '#FFFFFF' : '#F9FAFB',
+                    WebkitPrintColorAdjust: 'exact',
+                  }}
+                >
+                  <td className="p-1.5 text-center border-l border-sap-border/50">{idx + 1}</td>
+                  <td className="p-1.5 border-l border-sap-border/50">{product.code || '—'}</td>
+                  <td className="p-1.5 border-l border-sap-border/50 font-sans">{product.name}</td>
+                  <td className="p-1.5 text-center border-l border-sap-border/50 font-sans">{getUnitName(product.unitId)}</td>
+                  <td className="p-1.5 text-center border-l border-sap-border/50">{product.price && Number(product.price) > 0 ? Number(product.price).toFixed(2) : ''}</td>
+                  <td className="p-1.5 border-l border-sap-border/50"></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </ReportLayout>,
+        portalNode
+      );
+    }
+
     return createPortal(
       <ReportLayout printOnly={true} useGlobalPrintSettings={false} showHeader={printWithHeader} showSignatures={printWithFooter} title={listType === 'inventory' ? "قائمة جرد المخزون" : "سند استلام بضاعة"} subtitle={listName || "مستند مستودعي"}>
           {printWithHeader && (
@@ -1976,7 +2163,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
 
       {/* New Items Modal */}
       {showNewItemsModal && (
-          <div className="fixed inset-0 z-[150] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-[150] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 print:hidden">
               <div className="bg-white w-full max-w-3xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] border border-white/20">
                   <div className="p-6 bg-indigo-600 text-white flex justify-between items-center">
                       <div className="flex items-center gap-4">
@@ -1995,7 +2182,17 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                               {selectedPendingIds.size === pendingProducts.length ? <CheckSquare size={18}/> : <Square size={18}/>} 
                               تحديد الكل
                           </button>
-                          <span className="text-xs font-bold text-gray-500">تم تحديد: {selectedPendingIds.size}</span>
+                          <div className="flex items-center gap-3">
+                              <span className="text-xs font-bold text-gray-500">تم تحديد: {selectedPendingIds.size}</span>
+                              <button
+                                type="button"
+                                onClick={handlePrintAiNewItemsList}
+                                className="px-3.5 py-1.5 bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-xs transition-all"
+                              >
+                                <Printer size={14} />
+                                <span>طباعة القائمة</span>
+                              </button>
+                          </div>
                       </div>
 
                       <div className="space-y-3">
@@ -2021,7 +2218,14 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                       </div>
                   </div>
 
-                  <div className="p-6 bg-white border-t border-gray-100 flex gap-4">
+                  <div className="p-6 bg-white border-t border-gray-100 flex flex-wrap gap-3">
+                      <button
+                        type="button"
+                        onClick={handlePrintAiNewItemsList}
+                        className="px-5 py-4 bg-white border border-gray-300 text-gray-800 font-black text-sm rounded-2xl hover:bg-gray-50 flex items-center justify-center gap-2 transition-all"
+                      >
+                          <Printer size={17} /> طباعة القائمة
+                      </button>
                       <button onClick={() => handleProcessNewItems('add_only')} className="flex-1 py-4 bg-gray-100 text-gray-600 font-black text-sm rounded-2xl hover:bg-gray-200 transition-all">
                           إضافة للقاعدة فقط
                       </button>
@@ -2445,7 +2649,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
 
       {/* Save New Products Pricing Modal */}
       {saveNewProductsModal.open && typeof document !== 'undefined' && createPortal(
-          <div className="fixed inset-0 z-[1150] bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+          <div className="fixed inset-0 z-[1150] bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 print:hidden">
               <div
                 className="bg-white w-full max-w-4xl max-h-[90vh] rounded-3xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col animate-in fade-in zoom-in duration-150"
                 dir="rtl"
@@ -2477,7 +2681,7 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
 
                   {/* Toolbar inside modal */}
                   <div className="px-6 py-3 bg-gray-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
-                      <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-4 flex-wrap">
                           <button
                             type="button"
                             onClick={() => {
@@ -2499,18 +2703,29 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                               المُسعّر: {saveNewProductsModal.items.filter(i => i.selected && Number(i.price) > 0).length}
                           </span>
                       </div>
-                      {saveNewProductsModal.items.length > 4 && (
-                          <div className="relative w-full sm:w-64">
-                              <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                              <input
-                                type="text"
-                                value={saveNewProductsModal.search}
-                                onChange={e => setSaveNewProductsModal(prev => ({ ...prev, search: e.target.value }))}
-                                placeholder="بحث بالاسم أو الكود..."
-                                className="w-full bg-white border border-gray-200 rounded-xl py-1.5 pr-9 pl-3 text-xs font-bold outline-none focus:border-emerald-600"
-                              />
-                          </div>
-                      )}
+                      <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-end">
+                          <button
+                            type="button"
+                            onClick={handlePrintNewProductsList}
+                            className="px-3.5 py-1.5 rounded-xl border border-gray-300 bg-white text-gray-800 hover:bg-gray-100 text-xs font-black flex items-center gap-1.5 shadow-xs transition-colors whitespace-nowrap"
+                            title="طباعة قائمة الأصناف الجديدة"
+                          >
+                              <Printer size={14} />
+                              <span>طباعة القائمة</span>
+                          </button>
+                          {saveNewProductsModal.items.length > 4 && (
+                              <div className="relative flex-1 sm:w-64">
+                                  <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                                  <input
+                                    type="text"
+                                    value={saveNewProductsModal.search}
+                                    onChange={e => setSaveNewProductsModal(prev => ({ ...prev, search: e.target.value }))}
+                                    placeholder="بحث بالاسم أو الكود..."
+                                    className="w-full bg-white border border-gray-200 rounded-xl py-1.5 pr-9 pl-3 text-xs font-bold outline-none focus:border-emerald-600"
+                                  />
+                              </div>
+                          )}
+                      </div>
                   </div>
 
                   {/* Table of New Products with Editable Prices */}
@@ -2731,6 +2946,15 @@ export const ProductListBuilder: React.FC<ProductListBuilderProps> = ({ products
                       )}
 
                       <div className="flex items-center gap-2 flex-wrap">
+                          <button
+                            type="button"
+                            disabled={isSaving}
+                            onClick={handlePrintNewProductsList}
+                            className="px-4 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-800 hover:bg-gray-100 text-xs font-black flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-50"
+                          >
+                              <Printer size={15} />
+                              <span>طباعة القائمة</span>
+                          </button>
                           <button
                             type="button"
                             disabled={isSaving}

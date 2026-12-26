@@ -4,11 +4,13 @@ import { Product, Unit, ListRow, DailySales, Expense, Shift } from '../types';
 import { db } from '../services/supabase';
 import { ReportLayout } from './ReportLayout';
 import { useNotification } from './Notifications';
+import { SegmentedProgress } from './SegmentedProgress';
 import {
   Package, FileText, Clock,
   ShoppingBag, Plus, DollarSign, Crown,
   AlertTriangle, CheckCircle, Calendar, Zap, Printer, Wallet, TrendingUp, TrendingDown,
-  LogOut, LogIn, Copy, Share2, X, Bell, BellRing, BellOff, Monitor, RefreshCw, ArrowUpLeft
+  LogOut, LogIn, Copy, Share2, X, Bell, BellRing, BellOff, Monitor, RefreshCw, ArrowUpLeft,
+  ArrowUpRight, ArrowDownRight, Activity
 } from 'lucide-react';
 
 interface DashboardProps {
@@ -36,6 +38,12 @@ const sumCurrency = (values: number[]): number => {
   const cents = values.reduce((acc, v) => acc + Math.round((Number(v) || 0) * 100), 0);
   return cents / 100;
 };
+
+const V2_CARD =
+  'bg-white dark:bg-[#1A1A1E] border border-[#EEEEEE] dark:border-white/10 rounded-[24px] shadow-[0_4px_20px_-6px_rgba(0,0,0,0.05)] dark:shadow-[0_14px_32px_-16px_rgba(0,0,0,0.45)]';
+
+const MUSE_KPI_CARD =
+  'bg-[#F7F7FA] dark:bg-white/5 border border-[#EEEEEE] dark:border-white/10 rounded-[22px] shadow-[0_2px_12px_-4px_rgba(0,0,0,0.04)] hover:bg-[#F2F2F6] dark:hover:bg-white/8 hover:-translate-y-0.5 transition-all';
 
 export const Dashboard: React.FC<DashboardProps> = ({
   products,
@@ -558,10 +566,46 @@ export const Dashboard: React.FC<DashboardProps> = ({
     return Object.values(map).sort((a, b) => b.total - a.total).slice(0, 5);
   }, [salesData]);
 
+  // Real derived KPI metrics & segmented progress ratios (100% real data)
   const netProfit = sumCurrency([stats.sales, -stats.expenses]);
   const expectedDrawer = currentShift
     ? sumCurrency([currentShift.startCash || 0, stats.sales, -stats.expenses])
     : 0;
+
+  const todayBucket = chartData[chartData.length - 1] || { total: 0, count: 0 };
+  const yesterdayBucket = chartData[chartData.length - 2] || { total: 0, count: 0 };
+  const dailyDiff = sumCurrency([todayBucket.total, -yesterdayBucket.total]);
+  const dailyDeltaPct =
+    yesterdayBucket.total > 0
+      ? Math.round((dailyDiff / yesterdayBucket.total) * 100)
+      : null;
+
+  const weekShareOfTotalPct =
+    stats.sales > 0 ? Math.min(100, Math.round((weekSalesTotal / stats.sales) * 100)) : 0;
+
+  const profitMarginPct =
+    stats.sales > 0
+      ? Math.round((netProfit / stats.sales) * 100)
+      : stats.expenses > 0
+      ? -100
+      : 0;
+
+  const healthyProductsCount = Math.max(0, products.length - lowStockAlerts.length);
+  const stockHealthPct =
+    products.length > 0 ? Math.round((healthyProductsCount / products.length) * 100) : 100;
+
+  const expiredCount = expiryAlerts.filter(a => a.daysLeft <= 0).length;
+  const nearExpiryCount = expiryAlerts.filter(a => a.daysLeft > 0 && a.daysLeft <= 30).length;
+  const expirySafePct =
+    products.length > 0
+      ? Math.max(0, Math.min(100, Math.round(((products.length - expiryAlerts.length) / products.length) * 100)))
+      : expiryAlerts.length === 0
+      ? 100
+      : 0;
+
+  const topProductsTotal = sumCurrency(topProducts.map(p => p.total));
+  const topCustomersTotal = sumCurrency(topCustomers.map(c => c.total));
+
   const todayFormatted = new Date().toLocaleDateString('ar-SA', {
     weekday: 'long',
     day: 'numeric',
@@ -617,887 +661,1115 @@ export const Dashboard: React.FC<DashboardProps> = ({
     <>
       {showExpiryPrint && printContainer && createPortal(printContent, printContainer)}
 
-      <div className="space-y-6 pb-10 text-slate-900 dark:text-slate-100" dir="rtl">
-        {/* TOP HEADER */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-4 border-b border-slate-200 dark:border-white/10">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-              لوحة القيادة
-            </h1>
-            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">
-              <span>ملخص الأداء والعمليات اليومية</span>
-              <span aria-hidden="true">·</span>
-              <span>{todayFormatted}</span>
-              {currentShift && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                    وردية نشطة ({currentShift.userName})
-                  </span>
-                </>
-              )}
+      <div
+        className="min-h-full bg-[#FAFAFC] dark:bg-[#111113] p-4 sm:p-6 lg:p-7 text-[#111111] dark:text-slate-100"
+        dir="rtl"
+      >
+        <div className="max-w-[1480px] mx-auto space-y-6 pb-8">
+          {/* TOP HEADER */}
+          <div className={`${V2_CARD} px-5 sm:px-6 py-4 sm:py-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-4`}>
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-11 h-11 rounded-full bg-[#EEF4FF] dark:bg-blue-500/15 border border-[#DCE8FF] dark:border-blue-400/20 text-[#2563EB] dark:text-blue-400 flex items-center justify-center shrink-0">
+                <Activity size={20} />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-xl sm:text-2xl font-black text-[#111111] dark:text-white tracking-tight">
+                  لوحة القيادة
+                </h1>
+                <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#777777] dark:text-slate-400 mt-0.5">
+                  <span>ملخص الأداء والعمليات اليومية</span>
+                  <span className="text-[#CCCCCC]" aria-hidden="true">•</span>
+                  <span>{todayFormatted}</span>
+                  {currentShift && (
+                    <>
+                      <span className="text-[#CCCCCC]" aria-hidden="true">•</span>
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#16A34A] dark:text-emerald-400 font-bold">
+                        وردية نشطة ({currentShift.userName})
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
             </div>
-          </div>
 
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
-            <button
-              type="button"
-              onClick={() => fetchStats(true)}
-              disabled={isRefreshing}
-              className="px-3 py-2 rounded-xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#242424] hover:bg-slate-50 dark:hover:bg-white/10 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-              title="تحديث البيانات"
-            >
-              <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} />
-              <span>تحديث</span>
-            </button>
+            <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+              <button
+                type="button"
+                onClick={() => fetchStats(true)}
+                disabled={isRefreshing}
+                className="px-4 py-2.5 rounded-full border border-[#EEEEEE] dark:border-white/15 bg-[#F4F4F6] dark:bg-white/6 hover:bg-[#EAEAEF] dark:hover:bg-white/12 text-[#111111] dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                title="تحديث البيانات"
+              >
+                <RefreshCw size={14} className={isRefreshing ? 'animate-spin text-[#111111]' : 'text-[#555555] dark:text-slate-300'} />
+                <span>تحديث</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={handleShiftAction}
-              className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 whitespace-nowrap shrink-0 border transition-colors ${
-                currentShift
-                  ? 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-900/50 hover:bg-red-100 dark:hover:bg-red-950/70'
-                  : 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600'
-              }`}
-            >
-              {currentShift ? <LogOut size={15} /> : <LogIn size={15} />}
-              <span>{currentShift ? 'إغلاق الوردية' : 'بدء وردية جديدة'}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* 4-COLUMN KPI STRIP */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <button
-            type="button"
-            onClick={() => switchToTab('reports_center')}
-            className="text-right bg-white dark:bg-[#242424] border border-slate-200 dark:border-white/10 hover:border-sap-primary/50 dark:hover:border-[#60CDFF]/50 rounded-2xl p-5 transition-colors group"
-          >
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                إجمالي المبيعات
-              </span>
-              <span className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                <DollarSign size={18} />
-              </span>
-            </div>
-            <div className="text-2xl font-black tabular-nums text-slate-900 dark:text-white">
-              {stats.sales.toLocaleString()} <span className="text-xs font-bold text-slate-400">ر.س</span>
-            </div>
-            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1.5 flex items-center justify-between">
-              <span className="tabular-nums">{salesData.length} فاتورة مسجلة</span>
-              <ArrowUpLeft size={13} className="opacity-0 group-hover:opacity-100 transition-opacity text-sap-primary dark:text-[#60CDFF]" />
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => switchToTab('expenses')}
-            className="text-right bg-white dark:bg-[#242424] border border-slate-200 dark:border-white/10 hover:border-sap-primary/50 dark:hover:border-[#60CDFF]/50 rounded-2xl p-5 transition-colors group"
-          >
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                صافي الدخل التقريبي
-              </span>
-              <span
-                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                  netProfit >= 0
-                    ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400'
-                    : 'bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400'
+              <button
+                type="button"
+                onClick={handleShiftAction}
+                className={`px-4 py-2.5 rounded-full text-xs font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-all ${
+                  currentShift
+                    ? 'bg-[#FFF1F2] dark:bg-red-500/15 text-[#DC2626] dark:text-red-300 border border-[#FECDD3] dark:border-red-500/30 hover:bg-[#FFE4E6]'
+                    : 'bg-[#111111] hover:bg-[#262626] text-white border border-[#111111]'
                 }`}
               >
-                <Wallet size={18} />
-              </span>
-            </div>
-            <div className="text-2xl font-black tabular-nums text-slate-900 dark:text-white">
-              {netProfit.toLocaleString()} <span className="text-xs font-bold text-slate-400">ر.س</span>
-            </div>
-            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1.5 flex items-center justify-between">
-              <span className="tabular-nums">المصروفات: {stats.expenses.toLocaleString()} ر.س</span>
-              <ArrowUpLeft size={13} className="opacity-0 group-hover:opacity-100 transition-opacity text-sap-primary dark:text-[#60CDFF]" />
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => switchToTab('products')}
-            className="text-right bg-white dark:bg-[#242424] border border-slate-200 dark:border-white/10 hover:border-sap-primary/50 dark:hover:border-[#60CDFF]/50 rounded-2xl p-5 transition-colors group"
-          >
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                المنتجات المسجلة
-              </span>
-              <span className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                <Package size={18} />
-              </span>
-            </div>
-            <div className="text-2xl font-black tabular-nums text-slate-900 dark:text-white">
-              {products.length.toLocaleString()} <span className="text-xs font-bold text-slate-400">صنف</span>
-            </div>
-            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1.5 flex items-center justify-between">
-              <span className={`tabular-nums ${lowStockAlerts.length > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : ''}`}>
-                {lowStockAlerts.length > 0 ? `${lowStockAlerts.length} صنف مخزونه منخفض` : `${units.length} وحدة قياس نشطة`}
-              </span>
-              <ArrowUpLeft size={13} className="opacity-0 group-hover:opacity-100 transition-opacity text-sap-primary dark:text-[#60CDFF]" />
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => switchToTab('list')}
-            className="text-right bg-white dark:bg-[#242424] border border-slate-200 dark:border-white/10 hover:border-sap-primary/50 dark:hover:border-[#60CDFF]/50 rounded-2xl p-5 transition-colors group"
-          >
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                سجلات الجرد والصلاحية
-              </span>
-              <span className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
-                <FileText size={18} />
-              </span>
-            </div>
-            <div className="text-2xl font-black tabular-nums text-slate-900 dark:text-white">
-              {stats.lists.toLocaleString()} <span className="text-xs font-bold text-slate-400">مستند</span>
-            </div>
-            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1.5 flex items-center justify-between">
-              <span className={`tabular-nums ${expiryAlerts.length > 0 ? 'text-red-600 dark:text-red-400 font-bold' : ''}`}>
-                {expiryAlerts.length > 0 ? `${expiryAlerts.length} تنبيه صلاحية نشط` : 'لا توجد تنبيهات صلاحية'}
-              </span>
-              <ArrowUpLeft size={13} className="opacity-0 group-hover:opacity-100 transition-opacity text-sap-primary dark:text-[#60CDFF]" />
-            </div>
-          </button>
-        </div>
-
-        {/* QUICK ACTIONS BAR */}
-        <div className="bg-white dark:bg-[#242424] border border-slate-200 dark:border-white/10 rounded-2xl p-3">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-            {[
-              { label: 'نقطة البيع', icon: ShoppingBag, action: 'pos' },
-              { label: 'جرد جديد', icon: Plus, action: 'list' },
-              { label: 'استوديو الشاشات', icon: Monitor, action: 'price_groups' },
-              { label: 'المصروفات', icon: TrendingDown, action: 'expenses' },
-              { label: 'ملصقات الباركود', icon: Printer, action: 'price_tags' },
-              { label: 'التقارير', icon: FileText, action: 'reports_center' },
-            ].map(item => (
-              <button
-                key={item.action}
-                type="button"
-                onClick={() => switchToTab(item.action)}
-                className="flex items-center justify-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 hover:text-sap-primary dark:hover:text-[#60CDFF] text-xs font-bold transition-colors whitespace-nowrap shrink-0"
-              >
-                <item.icon size={16} className="shrink-0" />
-                <span>{item.label}</span>
+                {currentShift ? <LogOut size={15} /> : <LogIn size={15} />}
+                <span>{currentShift ? 'إغلاق الوردية' : 'بدء وردية جديدة'}</span>
               </button>
-            ))}
+            </div>
           </div>
-        </div>
 
-        {/* EXPIRY ALERTS TABLE */}
-        {expiryAlerts.length > 0 && (
-          <div className="bg-white dark:bg-[#242424] border border-slate-200 dark:border-white/10 rounded-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-white/10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
-                  <AlertTriangle size={18} />
-                </div>
+          {/* 4-COLUMN MUSE KPI CARDS (#F7F7FA) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
+            {/* KPI 1: Total Sales */}
+            <button
+              type="button"
+              onClick={() => switchToTab('reports_center')}
+              className={`${MUSE_KPI_CARD} p-5 sm:p-6 text-right group flex flex-col justify-between gap-4`}
+            >
+              <div className="flex items-start justify-between gap-3">
                 <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="font-black text-sm text-slate-900 dark:text-white">
-                      تنبيهات صلاحية المنتجات
-                    </h2>
-                    <span className="text-xs font-bold text-red-600 dark:text-red-400 tabular-nums">
-                      · {filteredExpiryAlerts.length} تنبيه
-                    </span>
+                  <span className="text-xs font-semibold text-[#777777] dark:text-slate-400">
+                    إجمالي المبيعات
+                  </span>
+                  <div className="text-2xl sm:text-3xl font-black tabular-nums text-[#111111] dark:text-white mt-1.5 tracking-tight">
+                    {stats.sales.toLocaleString()}
+                    <span className="text-xs font-semibold text-[#777777] mr-1.5">ر.س</span>
                   </div>
-                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    اضغط على أي صف للانتقال مباشرة إلى سطر الصنف في قائمة الجرد
-                  </p>
+                </div>
+                <span className="w-11 h-11 rounded-2xl bg-[#EEF4FF] dark:bg-blue-500/15 border border-[#DCE8FF] dark:border-blue-400/20 text-[#2563EB] dark:text-blue-400 flex items-center justify-center shrink-0">
+                  <DollarSign size={20} />
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
+                  <span className="text-[#777777] dark:text-slate-400 tabular-nums">
+                    {salesData.length.toLocaleString()} فاتورة · اليوم {todayBucket.total.toLocaleString()} ر.س
+                  </span>
+                  {dailyDiff > 0 ? (
+                    <span className="inline-flex items-center gap-0.5 text-[#16A34A] dark:text-emerald-400 font-bold tabular-nums shrink-0">
+                      <ArrowUpRight size={13} />
+                      {dailyDeltaPct !== null ? `+${dailyDeltaPct}%` : `+${dailyDiff.toLocaleString()}`}
+                    </span>
+                  ) : dailyDiff < 0 ? (
+                    <span className="inline-flex items-center gap-0.5 text-[#DC2626] dark:text-red-400 font-bold tabular-nums shrink-0">
+                      <ArrowDownRight size={13} />
+                      {dailyDeltaPct !== null ? `${dailyDeltaPct}%` : dailyDiff.toLocaleString()}
+                    </span>
+                  ) : (
+                    <ArrowUpLeft size={13} className="text-[#111111] opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                  )}
+                </div>
+
+                <SegmentedProgress
+                  percent={weekShareOfTotalPct}
+                  segments={12}
+                  tone="blue"
+                  size="sm"
+                  label="حصة آخر 7 أيام"
+                  valueLabel={`${weekShareOfTotalPct}%`}
+                />
+              </div>
+            </button>
+
+            {/* KPI 2: Net Income (Surplus = Green / Deficit = Red) */}
+            <button
+              type="button"
+              onClick={() => switchToTab('expenses')}
+              className={`${MUSE_KPI_CARD} p-5 sm:p-6 text-right group flex flex-col justify-between gap-4`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="text-xs font-semibold text-[#777777] dark:text-slate-400">
+                    صافي الدخل التقريبي
+                  </span>
+                  <div
+                    className={`text-2xl sm:text-3xl font-black tabular-nums mt-1.5 tracking-tight ${
+                      netProfit >= 0
+                        ? 'text-[#111111] dark:text-white'
+                        : 'text-[#DC2626] dark:text-red-400'
+                    }`}
+                  >
+                    {netProfit.toLocaleString()}
+                    <span className="text-xs font-semibold text-[#777777] mr-1.5">ر.س</span>
+                  </div>
+                </div>
+                <span
+                  className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 ${
+                    netProfit >= 0
+                      ? 'bg-[#ECFDF5] dark:bg-emerald-500/15 border-[#D1FAE5] dark:border-emerald-400/20 text-[#16A34A] dark:text-emerald-400'
+                      : 'bg-[#FFF1F2] dark:bg-red-500/15 border-[#FFE4E6] dark:border-red-400/20 text-[#DC2626] dark:text-red-400'
+                  }`}
+                >
+                  <Wallet size={20} />
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
+                  <span className="text-[#777777] dark:text-slate-400 tabular-nums">
+                    المصروفات: {stats.expenses.toLocaleString()} ر.س
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full font-bold tabular-nums shrink-0 ${
+                      netProfit >= 0
+                        ? 'bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#16A34A] dark:text-emerald-400'
+                        : 'bg-[#FFF1F2] dark:bg-red-500/15 text-[#DC2626] dark:text-red-400'
+                    }`}
+                  >
+                    {netProfit >= 0 ? 'فائض' : 'عجز'}
+                  </span>
+                </div>
+
+                <SegmentedProgress
+                  percent={Math.min(100, Math.abs(profitMarginPct))}
+                  segments={12}
+                  tone={netProfit >= 0 ? 'green' : 'red'}
+                  size="sm"
+                  label={netProfit >= 0 ? 'هامش الفائض' : 'نسبة العجز'}
+                  valueLabel={`${profitMarginPct > 0 ? '+' : ''}${profitMarginPct}%`}
+                />
+              </div>
+            </button>
+
+            {/* KPI 3: Registered Products & Stock Availability Health */}
+            <button
+              type="button"
+              onClick={() => switchToTab('products')}
+              className={`${MUSE_KPI_CARD} p-5 sm:p-6 text-right group flex flex-col justify-between gap-4`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="text-xs font-semibold text-[#777777] dark:text-slate-400">
+                    المنتجات المسجلة
+                  </span>
+                  <div className="text-2xl sm:text-3xl font-black tabular-nums text-[#111111] dark:text-white mt-1.5 tracking-tight">
+                    {products.length.toLocaleString()}
+                    <span className="text-xs font-semibold text-[#777777] mr-1.5">صنف</span>
+                  </div>
+                </div>
+                <span className="w-11 h-11 rounded-2xl bg-[#ECFDF5] dark:bg-emerald-500/15 border border-[#D1FAE5] dark:border-emerald-400/20 text-[#059669] dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Package size={20} />
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                  <span
+                    className={`tabular-nums ${
+                      lowStockAlerts.length > 0
+                        ? 'text-[#DC2626] dark:text-red-400'
+                        : 'text-[#16A34A] dark:text-emerald-400'
+                    }`}
+                  >
+                    {lowStockAlerts.length > 0
+                      ? `نقص في ${lowStockAlerts.length.toLocaleString()} صنف`
+                      : `المخزون متوفر بالكامل (${units.length} وحدة)`}
+                  </span>
+                  <ArrowUpLeft size={13} className="text-[#111111] opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                </div>
+
+                <SegmentedProgress
+                  percent={stockHealthPct}
+                  segments={12}
+                  tone={lowStockAlerts.length === 0 ? 'green' : stockHealthPct < 75 ? 'red' : 'blue'}
+                  size="sm"
+                  label="جاهزية توفر المخزون"
+                  valueLabel={`${stockHealthPct}%`}
+                />
+              </div>
+            </button>
+
+            {/* KPI 4: Inventory Lists & Expiry Health */}
+            <button
+              type="button"
+              onClick={() => switchToTab('list')}
+              className={`${MUSE_KPI_CARD} p-5 sm:p-6 text-right group flex flex-col justify-between gap-4`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="text-xs font-semibold text-[#777777] dark:text-slate-400">
+                    سجلات الجرد والصلاحية
+                  </span>
+                  <div className="text-2xl sm:text-3xl font-black tabular-nums text-[#111111] dark:text-white mt-1.5 tracking-tight">
+                    {stats.lists.toLocaleString()}
+                    <span className="text-xs font-semibold text-[#777777] mr-1.5">مستند</span>
+                  </div>
+                </div>
+                <span
+                  className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 ${
+                    expiredCount > 0
+                      ? 'bg-[#FFF1F2] dark:bg-red-500/15 border-[#FFE4E6] dark:border-red-400/20 text-[#DC2626] dark:text-red-400'
+                      : 'bg-[#FFF4ED] dark:bg-orange-500/15 border-[#FFEDD5] dark:border-orange-400/20 text-[#EA580C] dark:text-orange-400'
+                  }`}
+                >
+                  <FileText size={20} />
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                  <span
+                    className={`tabular-nums ${
+                      expiryAlerts.length > 0
+                        ? 'text-[#DC2626] dark:text-red-400'
+                        : 'text-[#16A34A] dark:text-emerald-400'
+                    }`}
+                  >
+                    {expiryAlerts.length > 0
+                      ? `${expiryAlerts.length} تنبيه (${expiredCount} منتهي · ${nearExpiryCount} قريب)`
+                      : 'لا توجد تنبيهات صلاحية'}
+                  </span>
+                  <ArrowUpLeft size={13} className="text-[#111111] opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                </div>
+
+                <SegmentedProgress
+                  percent={expirySafePct}
+                  segments={12}
+                  tone={expiredCount > 0 ? 'red' : expiryAlerts.length === 0 ? 'green' : 'blue'}
+                  size="sm"
+                  label="نسبة الأصناف السليمة"
+                  valueLabel={`${expirySafePct}%`}
+                />
+              </div>
+            </button>
+          </div>
+
+          {/* QUICK ACTIONS STRIP */}
+          <div className={`${V2_CARD} p-3`}>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+              {[
+                { label: 'نقطة البيع', icon: ShoppingBag, action: 'pos', tileBg: 'bg-[#FFF4ED] text-[#EA580C]' },
+                { label: 'جرد جديد', icon: Plus, action: 'list', tileBg: 'bg-[#ECFDF5] text-[#059669]' },
+                { label: 'استوديو الشاشات', icon: Monitor, action: 'price_groups', tileBg: 'bg-[#EEF4FF] text-[#2563EB]' },
+                { label: 'المصروفات', icon: TrendingDown, action: 'expenses', tileBg: 'bg-[#FFF1F2] text-[#E11D48]' },
+                { label: 'ملصقات الباركود', icon: Printer, action: 'price_tags', tileBg: 'bg-[#FFFBEB] text-[#D97706]' },
+                { label: 'التقارير', icon: FileText, action: 'reports_center', tileBg: 'bg-[#EEF2FF] text-[#4338CA]' },
+              ].map(item => (
+                <button
+                  key={item.action}
+                  type="button"
+                  onClick={() => switchToTab(item.action)}
+                  className="flex items-center justify-center gap-2.5 px-3 py-2.5 rounded-2xl bg-[#F7F7FA] dark:bg-white/5 hover:bg-[#111111] text-[#111111] dark:text-slate-200 hover:text-white border border-[#EEEEEE] dark:border-white/8 hover:border-[#111111] text-xs font-bold transition-all whitespace-nowrap shrink-0 group"
+                >
+                  <span className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-colors group-hover:bg-white/15 group-hover:text-white ${item.tileBg}`}>
+                    <item.icon size={14} />
+                  </span>
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* EXPIRY ALERTS TABLE */}
+          {expiryAlerts.length > 0 && (
+            <div className={`${V2_CARD} overflow-hidden`}>
+              <div className="px-5 sm:px-6 py-4 border-b border-[#EEEEEE] dark:border-white/10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-[#FFF1F2] dark:bg-red-500/15 border border-[#FFE4E6] dark:border-red-400/20 text-[#DC2626] dark:text-red-400 flex items-center justify-center shrink-0">
+                    <AlertTriangle size={18} />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="font-black text-sm sm:text-base text-[#111111] dark:text-white">
+                        تنبيهات صلاحية المنتجات
+                      </h2>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#FFF1F2] dark:bg-red-500/15 text-xs font-black text-[#DC2626] dark:text-red-400 tabular-nums">
+                        {filteredExpiryAlerts.length} تنبيه
+                      </span>
+                    </div>
+                    <p className="text-[11px] font-medium text-[#777777] dark:text-slate-400 mt-0.5">
+                      اضغط على أي صف للانتقال مباشرة إلى سطر الصنف في قائمة الجرد
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                  <div className="flex p-1 bg-[#F4F4F6] dark:bg-white/8 rounded-full text-xs font-bold border border-[#EEEEEE] dark:border-white/10">
+                    {[
+                      { id: '7' as const, label: '7 أيام' },
+                      { id: '30' as const, label: '30 يوم' },
+                      { id: '60' as const, label: '60 يوم' },
+                      { id: 'all' as const, label: 'الكل' },
+                    ].map(tab => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => {
+                          setExpiryFilter(tab.id);
+                          setExpiryMonthFilter('all');
+                        }}
+                        className={`px-3 py-1 rounded-full transition-colors whitespace-nowrap shrink-0 ${
+                          expiryMonthFilter === 'all' && expiryFilter === tab.id
+                            ? 'bg-[#111111] text-white font-bold'
+                            : 'text-[#777777] dark:text-slate-300 hover:text-[#111111] dark:hover:text-white'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {availableExpiryMonths.length > 0 && (
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        value={expiryMonthFilter}
+                        onChange={e => setExpiryMonthFilter(e.target.value)}
+                        aria-label="تصفية حسب الشهر"
+                        className={`px-3 py-1.5 rounded-full border text-xs font-bold outline-none transition-colors cursor-pointer ${
+                          expiryMonthFilter !== 'all'
+                            ? 'bg-[#111111] border-[#111111] text-white'
+                            : 'bg-[#F4F4F6] dark:bg-[#25252B] border-[#EEEEEE] dark:border-white/12 text-[#111111] dark:text-slate-200'
+                        }`}
+                      >
+                        <option value="all">كل الشهور</option>
+                        {availableExpiryMonths.map(m => (
+                          <option key={m.ym} value={m.ym}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </select>
+
+                      {expiryMonthFilter !== 'all' && filteredExpiryAlerts.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const monthKeys = filteredExpiryAlerts.map(getAlertKey);
+                            setSelectedAlertKeys(prev => Array.from(new Set([...prev, ...monthKeys])));
+                          }}
+                          className="px-3 py-1.5 rounded-full bg-[#DC2626] hover:bg-red-700 text-white text-xs font-bold whitespace-nowrap shrink-0 transition-colors"
+                        >
+                          تحديد {availableExpiryMonths.find(m => m.ym === expiryMonthFilter)?.shortLabel || 'الشهر'} ({filteredExpiryAlerts.length})
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setShowExtraColumns(!showExtraColumns)}
+                    className={`px-3 py-1.5 rounded-full border text-xs font-bold whitespace-nowrap transition-colors ${
+                      showExtraColumns
+                        ? 'bg-[#111111] text-white border-[#111111]'
+                        : 'border-[#EEEEEE] dark:border-white/12 bg-[#F4F4F6] dark:bg-white/6 text-[#111111] dark:text-slate-300 hover:bg-[#EAEAEF] dark:hover:bg-white/10'
+                    }`}
+                  >
+                    {showExtraColumns ? 'إخفاء الكميات' : 'عرض الكميات'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={
+                      notificationPermission === 'granted'
+                        ? testDesktopNotification
+                        : requestNotificationPermission
+                    }
+                    className="p-2 rounded-full border border-[#EEEEEE] dark:border-white/12 bg-[#F4F4F6] dark:bg-white/6 text-[#555555] dark:text-slate-300 hover:bg-[#EAEAEF] dark:hover:bg-white/10 transition-colors"
+                    title="إشعارات سطح المكتب"
+                  >
+                    {notificationPermission === 'granted' ? (
+                      <BellRing size={15} className="text-[#16A34A] dark:text-emerald-400" />
+                    ) : notificationPermission === 'denied' ? (
+                      <BellOff size={15} className="text-[#DC2626]" />
+                    ) : (
+                      <Bell size={15} />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handlePrintExpiry}
+                    className="p-2 rounded-full border border-[#EEEEEE] dark:border-white/12 bg-[#F4F4F6] dark:bg-white/6 text-[#555555] dark:text-slate-300 hover:bg-[#EAEAEF] hover:text-[#111111] transition-colors"
+                    title="طباعة التقرير"
+                  >
+                    <Printer size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopyExpiry}
+                    className="p-2 rounded-full border border-[#EEEEEE] dark:border-white/12 bg-[#F4F4F6] dark:bg-white/6 text-[#555555] dark:text-slate-300 hover:bg-[#EAEAEF] hover:text-[#111111] transition-colors"
+                    title="نسخ"
+                  >
+                    <Copy size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleShareExpiry}
+                    className="p-2 rounded-full border border-[#EEEEEE] dark:border-white/12 bg-[#F4F4F6] dark:bg-white/6 text-[#555555] dark:text-slate-300 hover:bg-[#EAEAEF] hover:text-[#111111] transition-colors"
+                    title="مشاركة"
+                  >
+                    <Share2 size={15} />
+                  </button>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                <div className="flex p-1 bg-slate-100 dark:bg-white/8 rounded-xl text-xs font-bold">
-                  {[
-                    { id: '7' as const, label: '7 أيام' },
-                    { id: '30' as const, label: '30 يوم' },
-                    { id: '60' as const, label: '60 يوم' },
-                    { id: 'all' as const, label: 'الكل' },
-                  ].map(tab => (
+              {selectedAlertKeys.length > 0 && (
+                <div className="px-5 py-2.5 bg-[#FFF1F2] dark:bg-red-950/30 border-b border-[#FECDD3] dark:border-red-900/40 flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-[#111111] dark:text-slate-100 tabular-nums">
+                    تم تحديد <span className="font-black text-[#DC2626] dark:text-red-400">{selectedAlertKeys.length}</span> صف
+                  </div>
+                  <div className="flex items-center gap-2">
                     <button
-                      key={tab.id}
                       type="button"
                       onClick={() => {
-                        setExpiryFilter(tab.id);
-                        setExpiryMonthFilter('all');
+                        setSelectedAlertKeys([]);
+                        setLastSelectedAlertIdx(null);
                       }}
-                      className={`px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                        expiryMonthFilter === 'all' && expiryFilter === tab.id
-                          ? 'bg-white dark:bg-[#323232] text-red-600 dark:text-red-400 shadow-xs font-black'
-                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      disabled={isBulkDismissing}
+                      className="px-3 py-1 rounded-full border border-[#EEEEEE] dark:border-white/15 bg-white dark:bg-white/8 text-xs font-bold text-[#111111] dark:text-slate-200 hover:bg-[#F7F7FA] transition-colors"
+                    >
+                      إلغاء التحديد
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleBulkDismissAlerts}
+                      disabled={isBulkDismissing}
+                      className="px-3.5 py-1 rounded-full bg-[#DC2626] hover:bg-red-700 text-white text-xs font-bold transition-colors disabled:opacity-50 whitespace-nowrap"
+                    >
+                      {isBulkDismissing ? 'جاري التجاهل...' : `تجاهل المحدد (${selectedAlertKeys.length})`}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {filteredExpiryAlerts.length === 0 ? (
+                <div className="p-8 text-center text-[#777777] dark:text-slate-400 font-semibold flex flex-col items-center justify-center gap-2">
+                  <CheckCircle className="text-[#16A34A]" size={28} />
+                  <span className="text-xs">لا توجد منتجات منتهية أو قريبة من الانتهاء ضمن هذه المدة.</span>
+                </div>
+              ) : (
+                <div className="max-h-[270px] overflow-auto custom-scrollbar">
+                  <table className="w-full text-right text-xs min-w-[640px]">
+                    <thead className="text-[#777777] dark:text-slate-400 font-bold sticky top-0 bg-[#F7F7FA] dark:bg-[#222228] border-b border-[#EEEEEE] dark:border-white/10 z-10">
+                      <tr>
+                        <th className="px-3 py-3 w-10 text-center">
+                          <input
+                            type="checkbox"
+                            checked={
+                              filteredExpiryAlerts.length > 0 &&
+                              filteredExpiryAlerts.every(a => selectedAlertKeys.includes(getAlertKey(a)))
+                            }
+                            onChange={toggleSelectAllVisibleAlerts}
+                            aria-label="تحديد الكل"
+                            title="تحديد أو إلغاء تحديد جميع الصفوف الظاهرة"
+                            className="w-4 h-4 rounded border-slate-300 dark:border-white/25 accent-[#111111] cursor-pointer align-middle"
+                          />
+                        </th>
+                        <th className="px-4 py-3">الكود</th>
+                        <th className="px-4 py-3">اسم المنتج</th>
+                        {showExtraColumns && <th className="px-4 py-3">الكراتين</th>}
+                        {showExtraColumns && <th className="px-4 py-3">الكمية</th>}
+                        {showExtraColumns && <th className="px-4 py-3">الوحدة</th>}
+                        <th className="px-4 py-3">تاريخ الانتهاء</th>
+                        <th className="px-4 py-3">الحالة</th>
+                        <th className="px-4 py-3 text-center">إجراء</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F2F2F5] dark:divide-white/6">
+                      {filteredExpiryAlerts.map((alert, idx) => {
+                        const rowKey = getAlertKey(alert);
+                        const isRowSelected = selectedAlertKeys.includes(rowKey);
+                        return (
+                          <tr
+                            key={`${rowKey}-${idx}`}
+                            onClick={() => onNavigateToList?.(alert.listId, alert.rowId)}
+                            className={`transition-colors cursor-pointer ${
+                              isRowSelected
+                                ? 'bg-[#FFF1F2] dark:bg-red-950/25 hover:bg-[#FFE4E6]'
+                                : 'hover:bg-[#FAFAFC] dark:hover:bg-white/5'
+                            }`}
+                          >
+                            <td
+                              className="px-3 py-2.5 text-center"
+                              onClick={e => toggleSelectAlert(e, idx, alert)}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isRowSelected}
+                                onChange={() => {}}
+                                aria-label={`تحديد ${alert.productName}`}
+                                className="w-4 h-4 rounded border-slate-300 dark:border-white/25 accent-[#111111] cursor-pointer align-middle"
+                              />
+                            </td>
+                            <td className="px-4 py-2.5 font-mono text-[#777777] dark:text-slate-400 tabular-nums">
+                              {alert.productCode || '-'}
+                            </td>
+                            <td className="px-4 py-2.5 font-bold text-[#111111] dark:text-slate-100">
+                              {alert.productName}
+                            </td>
+                            {showExtraColumns && (
+                              <td className="px-4 py-2.5 font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                                {alert.cartonQty || '-'}
+                              </td>
+                            )}
+                            {showExtraColumns && (
+                              <td className="px-4 py-2.5 font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                                {alert.qty || '-'}
+                              </td>
+                            )}
+                            {showExtraColumns && (
+                              <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">
+                                {units.find(u => u.id === alert.unitId)?.name || '-'}
+                              </td>
+                            )}
+                            <td className="px-4 py-2.5 font-mono font-bold text-red-600 dark:text-red-400 tabular-nums">
+                              {alert.expiryDate}
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <span
+                                className={`inline-flex px-2 py-0.5 rounded-lg text-[11px] font-bold tabular-nums ${
+                                  alert.daysLeft <= 0
+                                    ? 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-400'
+                                    : alert.daysLeft <= 30
+                                    ? 'bg-red-50/70 dark:bg-red-500/10 text-red-600 dark:text-red-400'
+                                    : 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                                }`}
+                              >
+                                {alert.daysLeft <= 0 ? 'منتهي الصلاحية' : `باقي ${alert.daysLeft} يوم`}
+                              </span>
+                            </td>
+                            <td className="px-4 py-2.5 text-center" onClick={e => e.stopPropagation()}>
+                              <button
+                                type="button"
+                                onClick={e => handleDismissAlert(e, alert)}
+                                disabled={isUpdatingAlert === (alert.rowId || alert.productCode) || isBulkDismissing}
+                                className="text-[11px] font-bold text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 px-2.5 py-1 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+                              >
+                                تجاهل
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* BALANCED 2-COLUMN WORKSPACE SPLIT */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Primary Analytics & Inventory Operations (8 cols) */}
+            <div className="lg:col-span-8 space-y-5">
+              {/* 7-Day Sales Curve */}
+              <div className={`${V2_CARD} p-5 sm:p-6`}>
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+                  <div className="flex items-center gap-3">
+                    <span className="w-10 h-10 rounded-2xl bg-[#EEF4FF] dark:bg-blue-500/15 border border-[#DCE8FF] dark:border-blue-400/20 text-[#2563EB] dark:text-blue-400 flex items-center justify-center shrink-0">
+                      <TrendingUp size={18} />
+                    </span>
+                    <div>
+                      <h3 className="font-black text-sm sm:text-base text-[#111111] dark:text-white">
+                        منحنى المبيعات (آخر 7 أيام)
+                      </h3>
+                      <p className="text-[11px] font-medium text-[#777777] dark:text-slate-400 mt-0.5 tabular-nums">
+                        إجمالي الأسبوع: <span className="text-[#111111] dark:text-white font-black">{weekSalesTotal.toLocaleString()} ر.س</span>
+                      </p>
+                    </div>
+                  </div>
+
+                  {hoveredDayIdx !== null && chartData[hoveredDayIdx] ? (
+                    <div className="px-3 py-1.5 rounded-full bg-[#F4F4F6] dark:bg-white/10 border border-[#EEEEEE] dark:border-white/15 text-xs font-bold text-[#111111] dark:text-white tabular-nums">
+                      {new Date(chartData[hoveredDayIdx].day).toLocaleDateString('ar-SA', {
+                        weekday: 'long',
+                        day: 'numeric',
+                        month: 'short',
+                      })}{' '}
+                      — {chartData[hoveredDayIdx].total.toLocaleString()} ر.س (
+                      {chartData[hoveredDayIdx].count} فاتورة)
+                    </div>
+                  ) : (
+                    <div
+                      className={`px-3 py-1.5 rounded-full text-xs font-bold tabular-nums flex items-center gap-1 ${
+                        dailyDiff > 0
+                          ? 'bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#16A34A] dark:text-emerald-400'
+                          : dailyDiff < 0
+                          ? 'bg-[#FFF1F2] dark:bg-red-500/15 text-[#DC2626] dark:text-red-400'
+                          : 'bg-[#F4F4F6] dark:bg-white/8 text-[#777777] dark:text-slate-300'
                       }`}
                     >
-                      {tab.label}
+                      {dailyDiff > 0 ? (
+                        <>
+                          <ArrowUpRight size={14} />
+                          <span>زيادة عن الأمس +{dailyDiff.toLocaleString()} ر.س</span>
+                        </>
+                      ) : dailyDiff < 0 ? (
+                        <>
+                          <ArrowDownRight size={14} />
+                          <span>انخفاض عن الأمس {dailyDiff.toLocaleString()} ر.س</span>
+                        </>
+                      ) : (
+                        <span>اليوم: {todayBucket.total.toLocaleString()} ر.س</span>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="h-52 relative px-2">
+                  {/* Subtle neutral guide lines */}
+                  <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
+                    <div className="border-b border-dashed border-[#EEEEEE] dark:border-white/10" />
+                    <div className="border-b border-dashed border-[#EEEEEE] dark:border-white/10" />
+                    <div className="border-b border-dashed border-[#EEEEEE] dark:border-white/10" />
+                  </div>
+
+                  <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full overflow-visible relative z-10">
+                    <defs>
+                      <linearGradient id="dashSalesGradV2" x1="0" x2="0" y1="0" y2="1">
+                        <stop offset="0%" stopColor="#111111" stopOpacity="0.14" />
+                        <stop offset="100%" stopColor="#111111" stopOpacity="0.01" />
+                      </linearGradient>
+                    </defs>
+                    <path
+                      d={`M0,100 ${points.split(' ').map(p => 'L' + p).join(' ')} L100,100 Z`}
+                      fill="url(#dashSalesGradV2)"
+                    />
+                    <polyline
+                      points={points}
+                      fill="none"
+                      stroke="#111111"
+                      strokeWidth="2.6"
+                      vectorEffect="non-scaling-stroke"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    {chartData.map((d, i) => (
+                      <circle
+                        key={d.day}
+                        cx={`${(i / 6) * 100}`}
+                        cy={`${100 - (d.total / maxVal) * 85}`}
+                        r={hoveredDayIdx === i ? '6' : '4'}
+                        fill="#ffffff"
+                        stroke="#111111"
+                        strokeWidth="2.6"
+                        vectorEffect="non-scaling-stroke"
+                        className="cursor-pointer"
+                        onMouseEnter={() => setHoveredDayIdx(i)}
+                        onMouseLeave={() => setHoveredDayIdx(null)}
+                      />
+                    ))}
+                  </svg>
+                </div>
+
+                <div className="grid grid-cols-7 gap-1.5 mt-4 pt-3.5 border-t border-[#EEEEEE] dark:border-white/10 text-[11px]">
+                  {chartData.map((d, idx) => (
+                    <button
+                      key={d.day}
+                      type="button"
+                      onMouseEnter={() => setHoveredDayIdx(idx)}
+                      onMouseLeave={() => setHoveredDayIdx(null)}
+                      className={`text-center py-1.5 px-1 rounded-xl transition-colors ${
+                        hoveredDayIdx === idx
+                          ? 'bg-[#111111] text-white'
+                          : 'hover:bg-[#F7F7FA] dark:hover:bg-white/6'
+                      }`}
+                    >
+                      <div className={`font-semibold ${hoveredDayIdx === idx ? 'text-white/75' : 'text-[#777777] dark:text-slate-400'}`}>
+                        {new Date(d.day).toLocaleDateString('ar-SA', { weekday: 'short' })}
+                      </div>
+                      <div className={`font-mono font-black tabular-nums mt-0.5 ${hoveredDayIdx === idx ? 'text-white' : 'text-[#111111] dark:text-slate-100'}`}>
+                        {d.total > 0 ? d.total.toLocaleString() : '-'}
+                      </div>
                     </button>
                   ))}
                 </div>
+              </div>
 
-                {availableExpiryMonths.length > 0 && (
-                  <div className="flex items-center gap-1.5">
-                    <select
-                      value={expiryMonthFilter}
-                      onChange={e => setExpiryMonthFilter(e.target.value)}
-                      aria-label="تصفية حسب الشهر"
-                      className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold outline-none transition-colors cursor-pointer ${
-                        expiryMonthFilter !== 'all'
-                          ? 'bg-red-50 dark:bg-red-950/30 border-red-300 dark:border-red-800 text-red-700 dark:text-red-300'
-                          : 'bg-white dark:bg-[#2C2C2C] border-slate-200 dark:border-white/12 text-slate-700 dark:text-slate-200'
-                      }`}
+              {/* Operational Lists Pair: Low Stock + Recent Inventory Lists */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {/* Low Stock List with Segmented Deficit Bars */}
+                <div className={`${V2_CARD} p-5 flex flex-col`}>
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 ${
+                          lowStockAlerts.length > 0
+                            ? 'bg-[#FFF1F2] dark:bg-red-500/15 text-[#DC2626] dark:text-red-400'
+                            : 'bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#16A34A] dark:text-emerald-400'
+                        }`}
+                      >
+                        {lowStockAlerts.length > 0 ? <AlertTriangle size={16} /> : <CheckCircle size={16} />}
+                      </span>
+                      <h3 className="font-black text-sm text-[#111111] dark:text-white">
+                        نواقص المخزون
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => switchToTab('products')}
+                      className="text-[11px] font-bold text-[#777777] hover:text-[#111111] dark:text-slate-300 transition-colors"
                     >
-                      <option value="all">كل الشهور</option>
-                      {availableExpiryMonths.map(m => (
-                        <option key={m.ym} value={m.ym}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </select>
+                      إدارة المنتجات
+                    </button>
+                  </div>
 
-                    {expiryMonthFilter !== 'all' && filteredExpiryAlerts.length > 0 && (
+                  <div className="space-y-2.5 max-h-72 overflow-y-auto custom-scrollbar flex-1">
+                    {lowStockAlerts.length === 0 ? (
+                      <div className="text-center py-10 text-[#16A34A] dark:text-emerald-400 text-xs flex flex-col items-center gap-2">
+                        <CheckCircle size={26} />
+                        <span className="font-bold">جميع المنتجات متوفرة بكميات جيدة</span>
+                      </div>
+                    ) : (
+                      lowStockAlerts.slice(0, 8).map(p => {
+                        const threshold = Math.max(1, p.lowStockThreshold ?? 5);
+                        const stockVal = Math.max(0, p.stock || 0);
+                        const ratioPct = Math.min(100, Math.round((stockVal / threshold) * 100));
+                        return (
+                          <div
+                            key={p.id}
+                            onClick={() => switchToTab('products')}
+                            className="p-3 rounded-2xl bg-[#F7F7FA] dark:bg-white/5 hover:bg-[#FFF1F2]/70 dark:hover:bg-red-500/10 border border-[#EEEEEE] dark:border-white/8 cursor-pointer transition-colors space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="font-bold text-xs text-[#111111] dark:text-slate-100 truncate">
+                                  {p.name}
+                                </div>
+                                <div className="text-[10.5px] text-[#777777] dark:text-slate-400 font-mono tabular-nums">
+                                  {p.code} · الحد الأدنى {threshold}
+                                </div>
+                              </div>
+                              <span className="px-2 py-0.5 rounded-full bg-[#FFF1F2] dark:bg-red-500/15 text-xs font-black font-mono tabular-nums text-[#DC2626] dark:text-red-400 shrink-0">
+                                {stockVal} متبقي
+                              </span>
+                            </div>
+                            <SegmentedProgress
+                              percent={ratioPct}
+                              segments={8}
+                              tone="red"
+                              size="xs"
+                              valueLabel={`${ratioPct}%`}
+                            />
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+
+                {/* Recent Inventory & Receipt Lists */}
+                <div className={`${V2_CARD} p-5 flex flex-col`}>
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-9 h-9 rounded-2xl bg-[#EEF4FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 flex items-center justify-center shrink-0">
+                        <FileText size={16} />
+                      </span>
+                      <h3 className="font-black text-sm text-[#111111] dark:text-white">
+                        أحدث قوائم الجرد
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => switchToTab('list')}
+                      className="text-[11px] font-bold text-[#777777] hover:text-[#111111] dark:text-slate-300 transition-colors"
+                    >
+                      جرد جديد
+                    </button>
+                  </div>
+
+                  <div className="space-y-2.5 max-h-72 overflow-y-auto custom-scrollbar flex-1">
+                    {recentLists.length === 0 ? (
+                      <div className="text-center py-10 text-[#777777] dark:text-slate-400 text-xs flex flex-col items-center gap-3">
+                        <FileText size={24} className="text-[#CCCCCC] dark:text-slate-600" />
+                        <span className="font-bold">لا توجد قوائم جرد محفوظة بعد</span>
+                        <button
+                          type="button"
+                          onClick={() => switchToTab('list')}
+                          className="px-4 py-2 rounded-full bg-[#111111] hover:bg-[#262626] text-white text-xs font-bold transition-colors"
+                        >
+                          إنشاء أول قائمة جرد
+                        </button>
+                      </div>
+                    ) : (
+                      recentLists.map(list => (
+                        <div
+                          key={list.id}
+                          onClick={() => onNavigateToList?.(list.id)}
+                          className="flex items-center justify-between gap-3 py-2.5 px-3.5 rounded-2xl bg-[#F7F7FA] dark:bg-white/5 hover:bg-[#F0F0F5] dark:hover:bg-white/10 border border-[#EEEEEE] dark:border-white/8 cursor-pointer transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-bold text-xs text-[#111111] dark:text-slate-100 truncate">
+                              {list.name || 'قائمة جرد'}
+                            </div>
+                            <div className="text-[11px] text-[#777777] dark:text-slate-400 flex items-center gap-1.5 tabular-nums mt-0.5">
+                              <Calendar size={11} className="text-[#777777]" />
+                              <span>{list.date}</span>
+                              <span>·</span>
+                              <span>{list.type === 'receipt' ? 'استلام' : 'جرد'}</span>
+                            </div>
+                          </div>
+                          <span className="px-2.5 py-1 rounded-full bg-white dark:bg-white/10 border border-[#EEEEEE] dark:border-white/10 text-xs font-black font-mono tabular-nums text-[#111111] dark:text-slate-200 shrink-0">
+                            {list.rows?.length || 0} صنف
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Side Column: POS Launch, Shift Cash & Rankings (4 cols) */}
+            <div className="lg:col-span-4 space-y-5">
+              {/* POS Launch & Active Shift Card */}
+              <div className={`${V2_CARD} p-6 flex flex-col justify-between gap-5 relative overflow-hidden`}>
+                <div className="relative">
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <div className="w-11 h-11 rounded-2xl bg-[#FFF4ED] border border-[#FFEDD5] text-[#EA580C] flex items-center justify-center">
+                      <Zap size={20} />
+                    </div>
+                    {currentShift ? (
+                      <span className="px-2.5 py-1 rounded-full bg-[#ECFDF5] dark:bg-emerald-500/15 text-[11px] font-bold text-[#16A34A] dark:text-emerald-400 tabular-nums">
+                        مفتوحة · {new Date(currentShift.startTime).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-1 rounded-full bg-[#F4F4F6] dark:bg-white/8 text-[11px] font-bold text-[#777777] dark:text-slate-300">
+                        جاهز للعمل
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-lg font-black text-[#111111] dark:text-white mb-1">
+                    نقطة البيع والكاشير
+                  </h3>
+                  <p className="text-[#777777] dark:text-slate-400 text-xs font-medium leading-relaxed">
+                    ابدأ إصدار الفواتير ومراجعة الدرج النقدي بسرعة وسلاسة.
+                  </p>
+                </div>
+
+                {currentShift && (
+                  <div className="relative pt-3.5 border-t border-[#EEEEEE] dark:border-white/10 space-y-3 text-xs">
+                    <div className="flex items-center justify-between bg-[#F7F7FA] dark:bg-white/5 px-3.5 py-2.5 rounded-2xl border border-[#EEEEEE] dark:border-white/8">
+                      <span className="text-[#777777] dark:text-slate-300 font-semibold">الرصيد المتوقع بالدرج</span>
+                      <span
+                        className={`font-mono font-black tabular-nums ${
+                          expectedDrawer >= 0
+                            ? 'text-[#16A34A] dark:text-emerald-400'
+                            : 'text-[#DC2626] dark:text-red-400'
+                        }`}
+                      >
+                        {expectedDrawer.toLocaleString()} ر.س
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => {
-                          const monthKeys = filteredExpiryAlerts.map(getAlertKey);
-                          setSelectedAlertKeys(prev => Array.from(new Set([...prev, ...monthKeys])));
+                          setCashDrawerAction('deposit');
+                          setCashDrawerAmount('');
+                          setShowCashDrawerModal(true);
                         }}
-                        className="px-2.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold whitespace-nowrap shrink-0 transition-colors"
+                        className="py-2 px-3 rounded-xl bg-[#ECFDF5] dark:bg-emerald-500/15 hover:bg-emerald-100 border border-[#D1FAE5] dark:border-emerald-500/30 text-[#16A34A] dark:text-emerald-400 font-bold text-xs transition-colors"
                       >
-                        تحديد {availableExpiryMonths.find(m => m.ym === expiryMonthFilter)?.shortLabel || 'الشهر'} ({filteredExpiryAlerts.length})
+                        + إيداع نقدي
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCashDrawerAction('withdraw');
+                          setCashDrawerAmount('');
+                          setShowCashDrawerModal(true);
+                        }}
+                        className="py-2 px-3 rounded-xl bg-[#FFF1F2] dark:bg-red-500/15 hover:bg-red-100 border border-[#FECDD3] dark:border-red-500/30 text-[#DC2626] dark:text-red-400 font-bold text-xs transition-colors"
+                      >
+                        - سحب نقدي
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => switchToTab('pos')}
+                  className="relative w-full py-3 bg-[#111111] hover:bg-[#262626] text-white rounded-full font-bold text-xs flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+                >
+                  <ShoppingBag size={16} />
+                  <span>فتح الكاشير</span>
+                </button>
+              </div>
+
+              {/* Recent Transactions */}
+              <div className={`${V2_CARD} p-5`}>
+                <div className="flex items-center justify-between mb-4">
+                  <h4 className="font-black text-[#111111] dark:text-white text-sm flex items-center gap-2">
+                    <span className="w-8 h-8 rounded-2xl bg-[#F4F4F6] dark:bg-white/10 text-[#111111] dark:text-white flex items-center justify-center">
+                      <Clock size={14} />
+                    </span>
+                    <span>آخر العمليات</span>
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => switchToTab('reports_center')}
+                    className="text-[11px] font-bold text-[#777777] hover:text-[#111111] dark:text-slate-300 transition-colors"
+                  >
+                    السجل الكامل
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {salesData.slice(0, 5).map(sale => {
+                    const val = sale.totalAmount ?? sale.amount ?? 0;
+                    return (
+                      <div
+                        key={sale.id}
+                        className="flex justify-between items-center py-2.5 px-3 bg-[#F7F7FA] dark:bg-white/5 border border-[#EEEEEE] dark:border-white/6 rounded-2xl"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-[#111111] dark:text-slate-100 text-xs truncate">
+                            {sale.customerName || 'مبيعات عامة'}
+                          </div>
+                          <div className="text-[10px] text-[#777777] dark:text-slate-400 font-mono tabular-nums mt-0.5">
+                            {sale.date?.split('T')[0]}
+                          </div>
+                        </div>
+                        <div
+                          className={`px-2.5 py-0.5 rounded-full font-black font-mono text-xs tabular-nums shrink-0 ${
+                            val >= 0
+                              ? 'bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#16A34A] dark:text-emerald-400'
+                              : 'bg-[#FFF1F2] dark:bg-red-500/15 text-[#DC2626] dark:text-red-400'
+                          }`}
+                        >
+                          {val >= 0 ? `+${val.toLocaleString()}` : val.toLocaleString()} ر.س
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {salesData.length === 0 && (
+                    <div className="text-center text-[#777777] text-xs py-6 font-semibold">
+                      لا توجد عمليات مسجلة بعد
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Unified Rankings Card: Top Products / Top Customers with Segmented Share Bars */}
+              <div className={`${V2_CARD} p-5`}>
+                <div className="flex items-center justify-between gap-2 mb-4">
+                  <h3 className="font-black text-sm text-[#111111] dark:text-white flex items-center gap-2">
+                    <span className="w-8 h-8 rounded-2xl bg-[#FFFBEB] dark:bg-amber-500/15 text-[#D97706] dark:text-amber-400 flex items-center justify-center">
+                      <Crown size={14} />
+                    </span>
+                    <span>الأعلى أداءً</span>
+                  </h3>
+                  <div className="flex p-0.5 bg-[#F4F4F6] dark:bg-white/8 border border-[#EEEEEE] dark:border-white/10 rounded-full text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setRankingTab('products')}
+                      className={`px-3 py-1 rounded-full transition-colors whitespace-nowrap ${
+                        rankingTab === 'products'
+                          ? 'bg-[#111111] text-white'
+                          : 'text-[#777777] dark:text-slate-300'
+                      }`}
+                    >
+                      المنتجات
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRankingTab('customers')}
+                      className={`px-3 py-1 rounded-full transition-colors whitespace-nowrap ${
+                        rankingTab === 'customers'
+                          ? 'bg-[#111111] text-white'
+                          : 'text-[#777777] dark:text-slate-300'
+                      }`}
+                    >
+                      العملاء
+                    </button>
+                  </div>
+                </div>
+
+                {rankingTab === 'products' ? (
+                  <div className="space-y-2.5">
+                    {topProducts.length === 0 ? (
+                      <div className="text-center text-[#777777] text-xs py-6 font-semibold">
+                        لا توجد بيانات مبيعات منتجات كافية
+                      </div>
+                    ) : (
+                      topProducts.map((p, idx) => {
+                        const sharePct =
+                          topProductsTotal > 0 ? Math.round((p.total / topProductsTotal) * 100) : 0;
+                        return (
+                          <div
+                            key={p.id}
+                            className="p-3 rounded-2xl bg-[#F7F7FA] dark:bg-white/5 border border-[#EEEEEE] dark:border-white/6 space-y-2"
+                          >
+                            <div className="flex justify-between items-center gap-2">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span className="w-6 h-6 rounded-full bg-white dark:bg-white/10 border border-[#EEEEEE] dark:border-white/10 text-[#111111] dark:text-white text-[11px] font-black flex items-center justify-center shrink-0 tabular-nums">
+                                  {idx + 1}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="font-bold text-xs text-[#111111] dark:text-slate-100 truncate">
+                                    {p.name}
+                                  </div>
+                                  <div className="text-[10px] text-[#777777] dark:text-slate-400 font-mono tabular-nums">
+                                    {p.count} قطعة مباعة
+                                  </div>
+                                </div>
+                              </div>
+                              <span className="font-black text-xs font-mono tabular-nums text-[#111111] dark:text-white shrink-0">
+                                {p.total.toLocaleString()} ر.س
+                              </span>
+                            </div>
+                            <SegmentedProgress
+                              percent={sharePct}
+                              segments={10}
+                              tone="blue"
+                              size="xs"
+                              valueLabel={`${sharePct}%`}
+                            />
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {topCustomers.length === 0 ? (
+                      <div className="text-center text-[#777777] text-xs py-6 font-semibold">
+                        لا توجد مبيعات مرتبطة بعملاء بعد
+                      </div>
+                    ) : (
+                      topCustomers.map((c, idx) => {
+                        const sharePct =
+                          topCustomersTotal > 0 ? Math.round((c.total / topCustomersTotal) * 100) : 0;
+                        return (
+                          <div
+                            key={c.id}
+                            className="p-3 rounded-2xl bg-[#F7F7FA] dark:bg-white/5 border border-[#EEEEEE] dark:border-white/6 space-y-2"
+                          >
+                            <div className="flex justify-between items-center gap-2">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span className="w-6 h-6 rounded-full bg-white dark:bg-white/10 border border-[#EEEEEE] dark:border-white/10 text-[#111111] dark:text-white text-[11px] font-black flex items-center justify-center shrink-0 tabular-nums">
+                                  {idx + 1}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="font-bold text-xs text-[#111111] dark:text-slate-100 truncate">
+                                    {c.name}
+                                  </div>
+                                  <div className="text-[10px] text-[#777777] dark:text-slate-400 font-mono tabular-nums">
+                                    {c.count} عملية شراء
+                                  </div>
+                                </div>
+                              </div>
+                              <span className="font-black text-xs font-mono tabular-nums text-[#111111] dark:text-white shrink-0">
+                                {c.total.toLocaleString()} ر.س
+                              </span>
+                            </div>
+                            <SegmentedProgress
+                              percent={sharePct}
+                              segments={10}
+                              tone="blue"
+                              size="xs"
+                              valueLabel={`${sharePct}%`}
+                            />
+                          </div>
+                        );
+                      })
                     )}
                   </div>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => setShowExtraColumns(!showExtraColumns)}
-                  className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold whitespace-nowrap transition-colors ${
-                    showExtraColumns
-                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-transparent'
-                      : 'border-slate-200 dark:border-white/12 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/8'
-                  }`}
-                >
-                  {showExtraColumns ? 'إخفاء الكميات' : 'عرض الكميات'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={
-                    notificationPermission === 'granted'
-                      ? testDesktopNotification
-                      : requestNotificationPermission
-                  }
-                  className="p-2 rounded-xl border border-slate-200 dark:border-white/12 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/8 transition-colors"
-                  title="إشعارات سطح المكتب"
-                >
-                  {notificationPermission === 'granted' ? (
-                    <BellRing size={15} className="text-emerald-600 dark:text-emerald-400" />
-                  ) : notificationPermission === 'denied' ? (
-                    <BellOff size={15} className="text-red-500" />
-                  ) : (
-                    <Bell size={15} />
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handlePrintExpiry}
-                  className="p-2 rounded-xl border border-slate-200 dark:border-white/12 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/8 transition-colors"
-                  title="طباعة التقرير"
-                >
-                  <Printer size={15} />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCopyExpiry}
-                  className="p-2 rounded-xl border border-slate-200 dark:border-white/12 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/8 transition-colors"
-                  title="نسخ"
-                >
-                  <Copy size={15} />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleShareExpiry}
-                  className="p-2 rounded-xl border border-slate-200 dark:border-white/12 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/8 transition-colors"
-                  title="مشاركة"
-                >
-                  <Share2 size={15} />
-                </button>
               </div>
-            </div>
-
-            {selectedAlertKeys.length > 0 && (
-              <div className="px-5 py-2.5 bg-red-50/85 dark:bg-red-950/30 border-b border-red-200/80 dark:border-red-900/40 flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums">
-                  تم تحديد <span className="font-black text-red-600 dark:text-red-400">{selectedAlertKeys.length}</span> صف
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedAlertKeys([]);
-                      setLastSelectedAlertIdx(null);
-                    }}
-                    disabled={isBulkDismissing}
-                    className="px-3 py-1 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-white/8 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/14 transition-colors"
-                  >
-                    إلغاء التحديد
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleBulkDismissAlerts}
-                    disabled={isBulkDismissing}
-                    className="px-3.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-black transition-colors disabled:opacity-50 whitespace-nowrap"
-                  >
-                    {isBulkDismissing ? 'جاري التجاهل...' : `تجاهل المحدد (${selectedAlertKeys.length})`}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {filteredExpiryAlerts.length === 0 ? (
-              <div className="p-8 text-center text-slate-500 dark:text-slate-400 font-bold flex flex-col items-center justify-center gap-2">
-                <CheckCircle className="text-emerald-500" size={28} />
-                <span className="text-xs">لا توجد منتجات منتهية أو قريبة من الانتهاء ضمن هذه المدة.</span>
-              </div>
-            ) : (
-              <div className="max-h-[260px] overflow-auto custom-scrollbar">
-                <table className="w-full text-right text-xs min-w-[640px]">
-                  <thead className="text-slate-500 dark:text-slate-400 font-bold sticky top-0 bg-slate-50 dark:bg-[#1E1E1E] border-b border-slate-200 dark:border-white/10 z-10">
-                    <tr>
-                      <th className="px-3 py-2.5 w-10 text-center">
-                        <input
-                          type="checkbox"
-                          checked={
-                            filteredExpiryAlerts.length > 0 &&
-                            filteredExpiryAlerts.every(a => selectedAlertKeys.includes(getAlertKey(a)))
-                          }
-                          onChange={toggleSelectAllVisibleAlerts}
-                          aria-label="تحديد الكل"
-                          title="تحديد أو إلغاء تحديد جميع الصفوف الظاهرة"
-                          className="w-4 h-4 rounded border-slate-300 dark:border-white/25 accent-red-600 cursor-pointer align-middle"
-                        />
-                      </th>
-                      <th className="px-4 py-2.5">الكود</th>
-                      <th className="px-4 py-2.5">اسم المنتج</th>
-                      {showExtraColumns && <th className="px-4 py-2.5">الكراتين</th>}
-                      {showExtraColumns && <th className="px-4 py-2.5">الكمية</th>}
-                      {showExtraColumns && <th className="px-4 py-2.5">الوحدة</th>}
-                      <th className="px-4 py-2.5">تاريخ الانتهاء</th>
-                      <th className="px-4 py-2.5">الحالة</th>
-                      <th className="px-4 py-2.5 text-center">إجراء</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-white/6">
-                    {filteredExpiryAlerts.map((alert, idx) => {
-                      const rowKey = getAlertKey(alert);
-                      const isRowSelected = selectedAlertKeys.includes(rowKey);
-                      return (
-                        <tr
-                          key={`${rowKey}-${idx}`}
-                          onClick={() => onNavigateToList?.(alert.listId, alert.rowId)}
-                          className={`transition-colors cursor-pointer ${
-                            isRowSelected
-                              ? 'bg-red-50/70 dark:bg-red-950/25 hover:bg-red-100/70 dark:hover:bg-red-950/35'
-                              : 'hover:bg-slate-50 dark:hover:bg-white/5'
-                          }`}
-                        >
-                          <td
-                            className="px-3 py-2.5 text-center"
-                            onClick={e => toggleSelectAlert(e, idx, alert)}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={isRowSelected}
-                              onChange={() => {}}
-                              aria-label={`تحديد ${alert.productName}`}
-                              className="w-4 h-4 rounded border-slate-300 dark:border-white/25 accent-red-600 cursor-pointer align-middle"
-                            />
-                          </td>
-                          <td className="px-4 py-2.5 font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                            {alert.productCode || '-'}
-                          </td>
-                          <td className="px-4 py-2.5 font-bold text-slate-800 dark:text-slate-100">
-                            {alert.productName}
-                          </td>
-                          {showExtraColumns && (
-                            <td className="px-4 py-2.5 font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                              {alert.cartonQty || '-'}
-                            </td>
-                          )}
-                          {showExtraColumns && (
-                            <td className="px-4 py-2.5 font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                              {alert.qty || '-'}
-                            </td>
-                          )}
-                          {showExtraColumns && (
-                            <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">
-                              {units.find(u => u.id === alert.unitId)?.name || '-'}
-                            </td>
-                          )}
-                          <td className="px-4 py-2.5 font-mono font-bold text-red-600 dark:text-red-400 tabular-nums">
-                            {alert.expiryDate}
-                          </td>
-                          <td className="px-4 py-2.5">
-                            <span
-                              className={`text-[11px] font-bold tabular-nums ${
-                                alert.daysLeft <= 0
-                                  ? 'text-red-600 dark:text-red-400'
-                                  : alert.daysLeft <= 7
-                                  ? 'text-orange-600 dark:text-orange-400'
-                                  : 'text-amber-600 dark:text-amber-400'
-                              }`}
-                            >
-                              {alert.daysLeft <= 0 ? 'منتهي الصلاحية' : `باقي ${alert.daysLeft} يوم`}
-                            </span>
-                          </td>
-                          <td className="px-4 py-2.5 text-center" onClick={e => e.stopPropagation()}>
-                            <button
-                              type="button"
-                              onClick={e => handleDismissAlert(e, alert)}
-                              disabled={isUpdatingAlert === (alert.rowId || alert.productCode) || isBulkDismissing}
-                              className="text-[11px] font-bold text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 px-2 py-1 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
-                            >
-                              تجاهل
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* BALANCED 2-COLUMN WORKSPACE SPLIT */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Primary Analytics & Inventory Operations (8 cols) */}
-          <div className="lg:col-span-8 space-y-5">
-            {/* 7-Day Sales Curve */}
-            <div className="bg-white dark:bg-[#242424] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-                <div>
-                  <h3 className="font-black text-sm sm:text-base text-slate-900 dark:text-white flex items-center gap-2">
-                    <TrendingUp size={18} className="text-sap-primary dark:text-[#60CDFF]" />
-                    <span>منحنى المبيعات (آخر 7 أيام)</span>
-                  </h3>
-                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                    إجمالي الأسبوع: {weekSalesTotal.toLocaleString()} ر.س
-                  </p>
-                </div>
-
-                {hoveredDayIdx !== null && chartData[hoveredDayIdx] && (
-                  <div className="text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums">
-                    {new Date(chartData[hoveredDayIdx].day).toLocaleDateString('ar-SA', {
-                      weekday: 'long',
-                      day: 'numeric',
-                      month: 'short',
-                    })}{' '}
-                    — {chartData[hoveredDayIdx].total.toLocaleString()} ر.س (
-                    {chartData[hoveredDayIdx].count} فاتورة)
-                  </div>
-                )}
-              </div>
-
-              <div className="h-48 relative px-2">
-                {/* Horizontal subtle guide lines */}
-                <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
-                  <div className="border-b border-dashed border-slate-200/70 dark:border-white/8" />
-                  <div className="border-b border-dashed border-slate-200/70 dark:border-white/8" />
-                  <div className="border-b border-dashed border-slate-200/70 dark:border-white/8" />
-                </div>
-
-                <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full overflow-visible relative z-10">
-                  <defs>
-                    <linearGradient id="dashSalesGrad" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor="#0078D4" stopOpacity="0.24" />
-                      <stop offset="100%" stopColor="#0078D4" stopOpacity="0" />
-                    </linearGradient>
-                  </defs>
-                  <path
-                    d={`M0,100 ${points.split(' ').map(p => 'L' + p).join(' ')} L100,100 Z`}
-                    fill="url(#dashSalesGrad)"
-                  />
-                  <polyline
-                    points={points}
-                    fill="none"
-                    stroke="#0078D4"
-                    strokeWidth="2.5"
-                    vectorEffect="non-scaling-stroke"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  {chartData.map((d, i) => (
-                    <circle
-                      key={d.day}
-                      cx={`${(i / 6) * 100}`}
-                      cy={`${100 - (d.total / maxVal) * 85}`}
-                      r={hoveredDayIdx === i ? '5.5' : '3.5'}
-                      fill="#ffffff"
-                      stroke="#0078D4"
-                      strokeWidth="2.5"
-                      vectorEffect="non-scaling-stroke"
-                      className="cursor-pointer"
-                      onMouseEnter={() => setHoveredDayIdx(i)}
-                      onMouseLeave={() => setHoveredDayIdx(null)}
-                    />
-                  ))}
-                </svg>
-              </div>
-
-              <div className="grid grid-cols-7 gap-1 mt-4 pt-3 border-t border-slate-100 dark:border-white/8 text-[11px]">
-                {chartData.map((d, idx) => (
-                  <button
-                    key={d.day}
-                    type="button"
-                    onMouseEnter={() => setHoveredDayIdx(idx)}
-                    onMouseLeave={() => setHoveredDayIdx(null)}
-                    className={`text-center py-1 rounded-lg transition-colors ${
-                      hoveredDayIdx === idx ? 'bg-slate-100 dark:bg-white/8' : ''
-                    }`}
-                  >
-                    <div className="font-bold text-slate-500 dark:text-slate-400">
-                      {new Date(d.day).toLocaleDateString('ar-SA', { weekday: 'short' })}
-                    </div>
-                    <div className="font-mono font-bold text-slate-800 dark:text-slate-200 tabular-nums mt-0.5">
-                      {d.total > 0 ? d.total.toLocaleString() : '-'}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Operational Lists Pair: Low Stock + Recent Inventory Lists */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {/* Low Stock List */}
-              <div className="bg-white dark:bg-[#242424] border border-slate-200 dark:border-white/10 rounded-2xl p-5 flex flex-col">
-                <div className="flex items-center justify-between gap-2 mb-4">
-                  <h3 className="font-black text-sm text-slate-900 dark:text-white flex items-center gap-2">
-                    <AlertTriangle size={16} className="text-amber-500" />
-                    <span>نواقص المخزون</span>
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => switchToTab('products')}
-                    className="text-[11px] font-bold text-sap-primary dark:text-[#60CDFF] hover:underline"
-                  >
-                    إدارة المنتجات
-                  </button>
-                </div>
-
-                <div className="space-y-2 max-h-60 overflow-y-auto custom-scrollbar flex-1">
-                  {lowStockAlerts.length === 0 ? (
-                    <div className="text-center py-10 text-slate-500 dark:text-slate-400 text-xs flex flex-col items-center gap-2">
-                      <CheckCircle size={24} className="text-emerald-500" />
-                      <span className="font-bold">جميع المنتجات متوفرة بكميات جيدة</span>
-                    </div>
-                  ) : (
-                    lowStockAlerts.slice(0, 8).map(p => (
-                      <div
-                        key={p.id}
-                        onClick={() => switchToTab('products')}
-                        className="flex items-center justify-between gap-3 py-2.5 px-3 rounded-xl hover:bg-slate-50 dark:hover:bg-white/6 border border-slate-100 dark:border-white/6 cursor-pointer transition-colors"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-bold text-xs text-slate-800 dark:text-slate-100 truncate">
-                            {p.name}
-                          </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                            {p.code} · الحد الأدنى {p.lowStockThreshold ?? 5}
-                          </div>
-                        </div>
-                        <span className="text-xs font-black font-mono tabular-nums text-red-600 dark:text-red-400 shrink-0">
-                          المتوفر {p.stock || 0}
-                        </span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              {/* Recent Inventory & Receipt Lists */}
-              <div className="bg-white dark:bg-[#242424] border border-slate-200 dark:border-white/10 rounded-2xl p-5 flex flex-col">
-                <div className="flex items-center justify-between gap-2 mb-4">
-                  <h3 className="font-black text-sm text-slate-900 dark:text-white flex items-center gap-2">
-                    <FileText size={16} className="text-sap-primary dark:text-[#60CDFF]" />
-                    <span>أحدث قوائم الجرد</span>
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => switchToTab('list')}
-                    className="text-[11px] font-bold text-sap-primary dark:text-[#60CDFF] hover:underline"
-                  >
-                    جرد جديد
-                  </button>
-                </div>
-
-                <div className="space-y-2 max-h-60 overflow-y-auto custom-scrollbar flex-1">
-                  {recentLists.length === 0 ? (
-                    <div className="text-center py-10 text-slate-500 dark:text-slate-400 text-xs flex flex-col items-center gap-3">
-                      <FileText size={24} className="text-slate-300 dark:text-slate-600" />
-                      <span className="font-bold">لا توجد قوائم جرد محفوظة بعد</span>
-                      <button
-                        type="button"
-                        onClick={() => switchToTab('list')}
-                        className="px-3.5 py-1.5 rounded-lg bg-sap-primary text-white text-xs font-bold"
-                      >
-                        إنشاء أول قائمة جرد
-                      </button>
-                    </div>
-                  ) : (
-                    recentLists.map(list => (
-                      <div
-                        key={list.id}
-                        onClick={() => onNavigateToList?.(list.id)}
-                        className="flex items-center justify-between gap-3 py-2.5 px-3 rounded-xl hover:bg-slate-50 dark:hover:bg-white/6 border border-slate-100 dark:border-white/6 cursor-pointer transition-colors"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-bold text-xs text-slate-800 dark:text-slate-100 truncate">
-                            {list.name || 'قائمة جرد'}
-                          </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 tabular-nums">
-                            <Calendar size={11} />
-                            <span>{list.date}</span>
-                            <span>·</span>
-                            <span>{list.type === 'receipt' ? 'استلام' : 'جرد'}</span>
-                          </div>
-                        </div>
-                        <span className="text-xs font-bold font-mono tabular-nums text-slate-600 dark:text-slate-300 shrink-0">
-                          {list.rows?.length || 0} صنف
-                        </span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Side Column: POS Launch, Shift Cash & Rankings (4 cols) */}
-          <div className="lg:col-span-4 space-y-5">
-            {/* POS Launch & Active Shift Card */}
-            <div className="bg-slate-900 dark:bg-[#181818] text-white p-6 rounded-2xl border border-slate-800 dark:border-white/12 flex flex-col justify-between gap-5">
-              <div>
-                <div className="flex items-center justify-between mb-4">
-                  <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center">
-                    <Zap size={20} className="text-[#60CDFF]" />
-                  </div>
-                  {currentShift && (
-                    <span className="text-[11px] font-bold text-emerald-400 tabular-nums">
-                      الوردية مفتوحة · {new Date(currentShift.startTime).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                  )}
-                </div>
-                <h3 className="text-xl font-black mb-1.5">نقطة البيع والكاشير</h3>
-                <p className="text-slate-400 text-xs font-semibold leading-relaxed">
-                  ابدأ إصدار الفواتير ومراجعة الدرج النقدي بسرعة وسلاسة.
-                </p>
-              </div>
-
-              {currentShift && (
-                <div className="pt-3 border-t border-white/10 space-y-2.5 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-400">الرصيد المتوقع في الدرج</span>
-                    <span className="font-mono font-black text-emerald-400 tabular-nums">
-                      {expectedDrawer.toLocaleString()} ر.س
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCashDrawerAction('deposit');
-                        setCashDrawerAmount('');
-                        setShowCashDrawerModal(true);
-                      }}
-                      className="py-1.5 px-2.5 rounded-lg bg-white/10 hover:bg-white/15 text-emerald-300 font-bold text-xs transition-colors"
-                    >
-                      + إيداع نقدي
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCashDrawerAction('withdraw');
-                        setCashDrawerAmount('');
-                        setShowCashDrawerModal(true);
-                      }}
-                      className="py-1.5 px-2.5 rounded-lg bg-white/10 hover:bg-white/15 text-red-300 font-bold text-xs transition-colors"
-                    >
-                      - سحب نقدي
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={() => switchToTab('pos')}
-                className="w-full py-3 bg-[#0078D4] hover:bg-[#106EBE] text-white rounded-xl font-black text-xs flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
-              >
-                <ShoppingBag size={16} />
-                <span>فتح الكاشير</span>
-              </button>
-            </div>
-
-            {/* Recent Transactions */}
-            <div className="bg-white dark:bg-[#242424] border border-slate-200 dark:border-white/10 rounded-2xl p-5">
-              <div className="flex items-center justify-between mb-4">
-                <h4 className="font-black text-slate-900 dark:text-white text-sm flex items-center gap-2">
-                  <Clock size={15} className="text-slate-500" />
-                  <span>آخر العمليات</span>
-                </h4>
-                <button
-                  type="button"
-                  onClick={() => switchToTab('reports_center')}
-                  className="text-[11px] font-bold text-sap-primary dark:text-[#60CDFF] hover:underline"
-                >
-                  السجل الكامل
-                </button>
-              </div>
-
-              <div className="space-y-2">
-                {salesData.slice(0, 5).map(sale => {
-                  const val = sale.totalAmount ?? sale.amount ?? 0;
-                  return (
-                    <div
-                      key={sale.id}
-                      className="flex justify-between items-center py-2 px-3 bg-slate-50 dark:bg-white/5 rounded-xl"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-bold text-slate-800 dark:text-slate-100 text-xs truncate">
-                          {sale.customerName || 'مبيعات عامة'}
-                        </div>
-                        <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                          {sale.date?.split('T')[0]}
-                        </div>
-                      </div>
-                      <div
-                        className={`font-black font-mono text-xs tabular-nums shrink-0 ${
-                          val >= 0
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-red-600 dark:text-red-400'
-                        }`}
-                      >
-                        {val >= 0 ? `+${val.toLocaleString()}` : val.toLocaleString()} ر.س
-                      </div>
-                    </div>
-                  );
-                })}
-                {salesData.length === 0 && (
-                  <div className="text-center text-slate-400 text-xs py-6 font-bold">
-                    لا توجد عمليات مسجلة بعد
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Unified Rankings Card: Top Products / Top Customers */}
-            <div className="bg-white dark:bg-[#242424] border border-slate-200 dark:border-white/10 rounded-2xl p-5">
-              <div className="flex items-center justify-between gap-2 mb-4">
-                <h3 className="font-black text-sm text-slate-900 dark:text-white flex items-center gap-2">
-                  <Crown size={15} className="text-amber-500" />
-                  <span>الأعلى أداءً</span>
-                </h3>
-                <div className="flex p-0.5 bg-slate-100 dark:bg-white/8 rounded-lg text-[11px] font-bold">
-                  <button
-                    type="button"
-                    onClick={() => setRankingTab('products')}
-                    className={`px-2.5 py-1 rounded-md transition-colors whitespace-nowrap ${
-                      rankingTab === 'products'
-                        ? 'bg-white dark:bg-[#323232] text-slate-900 dark:text-white shadow-xs'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    المنتجات
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRankingTab('customers')}
-                    className={`px-2.5 py-1 rounded-md transition-colors whitespace-nowrap ${
-                      rankingTab === 'customers'
-                        ? 'bg-white dark:bg-[#323232] text-slate-900 dark:text-white shadow-xs'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    العملاء
-                  </button>
-                </div>
-              </div>
-
-              {rankingTab === 'products' ? (
-                <div className="space-y-2">
-                  {topProducts.length === 0 ? (
-                    <div className="text-center text-slate-400 text-xs py-6 font-bold">
-                      لا توجد بيانات مبيعات منتجات كافية
-                    </div>
-                  ) : (
-                    topProducts.map((p, idx) => (
-                      <div
-                        key={p.id}
-                        className="flex justify-between items-center py-2 px-3 rounded-xl bg-slate-50 dark:bg-white/5"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="w-6 h-6 rounded-lg bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-200 text-[11px] font-black flex items-center justify-center shrink-0 tabular-nums">
-                            {idx + 1}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="font-bold text-xs text-slate-800 dark:text-slate-100 truncate">
-                              {p.name}
-                            </div>
-                            <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                              {p.count} قطعة مباعة
-                            </div>
-                          </div>
-                        </div>
-                        <span className="font-black text-xs font-mono tabular-nums text-slate-900 dark:text-white shrink-0">
-                          {p.total.toLocaleString()} ر.س
-                        </span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {topCustomers.length === 0 ? (
-                    <div className="text-center text-slate-400 text-xs py-6 font-bold">
-                      لا توجد مبيعات مرتبطة بعملاء بعد
-                    </div>
-                  ) : (
-                    topCustomers.map((c, idx) => (
-                      <div
-                        key={c.id}
-                        className="flex justify-between items-center py-2 px-3 rounded-xl bg-slate-50 dark:bg-white/5"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="w-6 h-6 rounded-lg bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-200 text-[11px] font-black flex items-center justify-center shrink-0 tabular-nums">
-                            {idx + 1}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="font-bold text-xs text-slate-800 dark:text-slate-100 truncate">
-                              {c.name}
-                            </div>
-                            <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                              {c.count} عملية شراء
-                            </div>
-                          </div>
-                        </div>
-                        <span className="font-black text-xs font-mono tabular-nums text-slate-900 dark:text-white shrink-0">
-                          {c.total.toLocaleString()} ر.س
-                        </span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
             </div>
           </div>
         </div>
@@ -1506,39 +1778,39 @@ export const Dashboard: React.FC<DashboardProps> = ({
       {/* Shift Modal */}
       {showShiftModal && (
         <div
-          className="fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 bg-black/35 backdrop-blur-xs z-50 flex items-center justify-center p-4"
           onClick={() => setShowShiftModal(false)}
         >
           <div
-            className="bg-white dark:bg-[#242424] w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 dark:border-white/12 overflow-hidden flex flex-col text-slate-900 dark:text-slate-100"
+            className="bg-white dark:bg-[#1A1A1E] w-full max-w-md rounded-[24px] shadow-2xl border border-[#EEEEEE] dark:border-white/12 overflow-hidden flex flex-col text-[#111111] dark:text-slate-100"
             onClick={e => e.stopPropagation()}
           >
-            <div className="p-4 bg-slate-50 dark:bg-[#1E1E1E] border-b border-slate-200 dark:border-white/10 flex justify-between items-center">
-              <h3 className="font-bold text-sm flex items-center gap-2">
+            <div className="p-4 bg-[#F7F7FA] dark:bg-[#222228] border-b border-[#EEEEEE] dark:border-white/10 flex justify-between items-center">
+              <h3 className="font-black text-sm flex items-center gap-2">
                 {currentShift ? (
-                  <LogOut size={18} className="text-red-500" />
+                  <LogOut size={18} className="text-[#DC2626]" />
                 ) : (
-                  <LogIn size={18} className="text-emerald-500" />
+                  <LogIn size={18} className="text-[#111111] dark:text-white" />
                 )}
                 {currentShift ? 'إغلاق الوردية الحالية' : 'بدء وردية جديدة'}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowShiftModal(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 rounded-lg hover:bg-slate-200/60 dark:hover:bg-white/10 transition-colors"
+                className="text-[#777777] hover:text-[#111111] dark:hover:text-white p-1.5 rounded-full hover:bg-[#EAEAEF] dark:hover:bg-white/10 transition-colors"
               >
-                <X size={18} />
+                <X size={17} />
               </button>
             </div>
             <div className="p-6">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
+              <label className="block text-xs font-bold text-[#111111] dark:text-slate-300 mb-2">
                 {currentShift ? 'المبلغ النقدي في الدرج عند الإغلاق:' : 'المبلغ النقدي الافتتاحي:'}
               </label>
               <input
                 type="number"
                 value={shiftAmount}
                 onChange={e => setShiftAmount(e.target.value)}
-                className="w-full p-3 bg-white dark:bg-[#1A1A1A] border border-slate-300 dark:border-white/15 rounded-xl focus:outline-none focus:border-[#0078D4] mb-6 text-xl font-mono text-center tabular-nums"
+                className="w-full p-3 bg-[#F4F4F6] dark:bg-[#111113] border border-[#EEEEEE] dark:border-white/15 rounded-2xl focus:outline-none focus:border-[#111111] focus:bg-white mb-6 text-xl font-mono text-center tabular-nums"
                 placeholder="0.00"
                 autoFocus
                 onKeyDown={e => {
@@ -1549,15 +1821,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowShiftModal(false)}
-                  className="flex-1 py-2.5 px-4 bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 rounded-xl font-bold text-xs hover:bg-slate-200 dark:hover:bg-white/15 transition-colors"
+                  className="flex-1 py-2.5 px-4 bg-[#F4F4F6] dark:bg-white/10 text-[#111111] dark:text-slate-200 rounded-full font-bold text-xs hover:bg-[#EAEAEF] dark:hover:bg-white/15 transition-colors"
                 >
                   إلغاء
                 </button>
                 <button
                   type="button"
                   onClick={confirmShiftAction}
-                  className={`flex-1 py-2.5 px-4 text-white rounded-xl font-bold text-xs transition-colors ${
-                    currentShift ? 'bg-red-600 hover:bg-red-700' : 'bg-emerald-600 hover:bg-emerald-700'
+                  className={`flex-1 py-2.5 px-4 text-white rounded-full font-bold text-xs transition-colors ${
+                    currentShift ? 'bg-[#DC2626] hover:bg-red-700' : 'bg-[#111111] hover:bg-[#262626]'
                   }`}
                 >
                   تأكيد
@@ -1571,38 +1843,38 @@ export const Dashboard: React.FC<DashboardProps> = ({
       {/* Cash Drawer Modal */}
       {showCashDrawerModal && (
         <div
-          className="fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 bg-black/35 backdrop-blur-xs z-50 flex items-center justify-center p-4"
           onClick={() => setShowCashDrawerModal(false)}
         >
           <div
-            className="bg-white dark:bg-[#242424] w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 dark:border-white/12 overflow-hidden flex flex-col text-slate-900 dark:text-slate-100"
+            className="bg-white dark:bg-[#1A1A1E] w-full max-w-md rounded-[24px] shadow-2xl border border-[#EEEEEE] dark:border-white/12 overflow-hidden flex flex-col text-[#111111] dark:text-slate-100"
             onClick={e => e.stopPropagation()}
           >
-            <div className="p-4 bg-slate-50 dark:bg-[#1E1E1E] border-b border-slate-200 dark:border-white/10 flex justify-between items-center">
-              <h3 className="font-bold text-sm flex items-center gap-2">
+            <div className="p-4 bg-[#F7F7FA] dark:bg-[#222228] border-b border-[#EEEEEE] dark:border-white/10 flex justify-between items-center">
+              <h3 className="font-black text-sm flex items-center gap-2">
                 <Wallet
                   size={18}
-                  className={cashDrawerAction === 'deposit' ? 'text-emerald-500' : 'text-red-500'}
+                  className={cashDrawerAction === 'deposit' ? 'text-[#16A34A]' : 'text-[#DC2626]'}
                 />
                 {cashDrawerAction === 'deposit' ? 'إيداع نقدي (نثريات واردة)' : 'سحب نقدي (نثريات صادرة)'}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowCashDrawerModal(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 rounded-lg hover:bg-slate-200/60 dark:hover:bg-white/10 transition-colors"
+                className="text-[#777777] hover:text-[#111111] dark:hover:text-white p-1.5 rounded-full hover:bg-[#EAEAEF] dark:hover:bg-white/10 transition-colors"
               >
-                <X size={18} />
+                <X size={17} />
               </button>
             </div>
             <div className="p-6">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
+              <label className="block text-xs font-bold text-[#111111] dark:text-slate-300 mb-2">
                 المبلغ:
               </label>
               <input
                 type="number"
                 value={cashDrawerAmount}
                 onChange={e => setCashDrawerAmount(e.target.value)}
-                className="w-full p-3 bg-white dark:bg-[#1A1A1A] border border-slate-300 dark:border-white/15 rounded-xl focus:outline-none focus:border-[#0078D4] mb-6 text-xl font-mono text-center tabular-nums"
+                className="w-full p-3 bg-[#F4F4F6] dark:bg-[#111113] border border-[#EEEEEE] dark:border-white/15 rounded-2xl focus:outline-none focus:border-[#111111] focus:bg-white mb-6 text-xl font-mono text-center tabular-nums"
                 placeholder="0.00"
                 autoFocus
                 onKeyDown={e => {
@@ -1613,17 +1885,17 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowCashDrawerModal(false)}
-                  className="flex-1 py-2.5 px-4 bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 rounded-xl font-bold text-xs hover:bg-slate-200 dark:hover:bg-white/15 transition-colors"
+                  className="flex-1 py-2.5 px-4 bg-[#F4F4F6] dark:bg-white/10 text-[#111111] dark:text-slate-200 rounded-full font-bold text-xs hover:bg-[#EAEAEF] dark:hover:bg-white/15 transition-colors"
                 >
                   إلغاء
                 </button>
                 <button
                   type="button"
                   onClick={confirmCashDrawerAction}
-                  className={`flex-1 py-2.5 px-4 text-white rounded-xl font-bold text-xs transition-colors ${
+                  className={`flex-1 py-2.5 px-4 text-white rounded-full font-bold text-xs transition-colors ${
                     cashDrawerAction === 'deposit'
-                      ? 'bg-emerald-600 hover:bg-emerald-700'
-                      : 'bg-red-600 hover:bg-red-700'
+                      ? 'bg-[#16A34A] hover:bg-emerald-700'
+                      : 'bg-[#DC2626] hover:bg-red-700'
                   }`}
                 >
                   تأكيد

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { RichAppIcon } from './AppIcons';
 import {
   Search,
   ShoppingBag,
@@ -28,6 +29,7 @@ import {
 import { Product, DailySales, ListRow } from '../types';
 import { db } from '../services/supabase';
 import { DesktopAppDef } from './FileManager';
+import { SegmentedProgress } from './SegmentedProgress';
 
 export type DesktopWidgetId =
   | 'clock_summary'
@@ -238,23 +240,23 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
 
   const cardSurface =
     variant === 'board'
-      ? 'bg-white/85 dark:bg-white/6 border-slate-200/80 dark:border-white/10 text-slate-900 dark:text-slate-100'
+      ? 'bg-white/98 dark:bg-[#1A1A1E]/95 border-[#EEEEEE] dark:border-white/12 text-[#111111] dark:text-slate-100 shadow-[0_6px_22px_-8px_rgba(0,0,0,0.06)]'
       : isLightSurface
-      ? 'bg-white/85 border-slate-300/80 text-slate-900'
-      : 'bg-[#202020]/82 border-white/12 text-white';
+      ? 'bg-white/95 border-[#EEEEEE] text-[#111111] shadow-[0_6px_22px_-8px_rgba(0,0,0,0.06)]'
+      : 'bg-[#1A1A1E]/85 border-white/12 text-white shadow-lg';
 
   const mutedText =
     variant === 'board'
-      ? 'text-slate-500 dark:text-slate-400'
+      ? 'text-[#777777] dark:text-slate-400'
       : isLightSurface
-      ? 'text-slate-500'
+      ? 'text-[#777777]'
       : 'text-slate-300/80';
 
   const subtleBox =
     variant === 'board'
-      ? 'bg-slate-100/80 dark:bg-white/5 border-slate-200/70 dark:border-white/8 hover:bg-slate-200/70 dark:hover:bg-white/10'
+      ? 'bg-[#F7F7FA] dark:bg-white/5 border-[#EEEEEE] dark:border-white/8 hover:bg-[#EFEFF4] dark:hover:bg-white/10'
       : isLightSurface
-      ? 'bg-slate-100/85 border-slate-200/80 hover:bg-slate-200/70'
+      ? 'bg-[#F7F7FA] border-[#EEEEEE] hover:bg-[#EFEFF4]'
       : 'bg-white/8 border-white/10 hover:bg-white/14';
 
   const handleWidgetDrop = (targetId: DesktopWidgetId) => {
@@ -287,7 +289,7 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
               <span className="text-2xl font-black tabular-nums tracking-tight">{timeFormatted}</span>
               <span className={`text-[11px] font-semibold ${mutedText}`}>{dateFormatted}</span>
             </div>
-            <div className={`text-xs border-t pt-2 flex items-center justify-between gap-2 ${variant === 'board' ? 'border-slate-200/70 dark:border-white/10' : isLightSurface ? 'border-slate-200' : 'border-white/10'}`}>
+            <div className={`text-xs border-t pt-2 flex items-center justify-between gap-2 ${variant === 'board' ? 'border-[#EEEEEE] dark:border-white/10' : isLightSurface ? 'border-[#EEEEEE]' : 'border-white/10'}`}>
               <span className="truncate">
                 مرحباً، <span className="font-bold">{userFullName}</span>
               </span>
@@ -297,10 +299,10 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
                   onClick={() => onOpenApp('dashboard')}
                   className={`text-[11px] font-bold whitespace-nowrap shrink-0 flex items-center gap-0.5 transition-colors ${
                     variant === 'board'
-                      ? 'text-[#0078D4] dark:text-[#60CDFF] hover:underline'
+                      ? 'text-[#111111] dark:text-white hover:underline'
                       : isLightSurface
-                      ? 'text-[#0078D4] hover:text-[#106EBE]'
-                      : 'text-[#60CDFF] hover:text-white'
+                      ? 'text-[#111111] hover:text-[#444444]'
+                      : 'text-white/90 hover:text-white'
                   }`}
                 >
                   <span>لوحة القيادة</span>
@@ -311,7 +313,11 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
             <button
               type="button"
               onClick={onOpenSearch}
-              className={`w-full px-2.5 py-1.5 rounded-lg border text-xs flex items-center justify-between gap-2 transition-colors ${subtleBox}`}
+              className={`w-full px-3.5 py-2 rounded-full border text-xs flex items-center justify-between gap-2 transition-colors ${
+                variant === 'board' || isLightSurface
+                  ? 'bg-[#F4F4F6] border-[#EEEEEE] text-[#777777] hover:bg-[#ECECF0]'
+                  : subtleBox
+              }`}
             >
               <span className="flex items-center gap-1.5 truncate">
                 <Search size={13} className="shrink-0 opacity-80" />
@@ -338,14 +344,14 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                <BarChart4 size={14} className="text-[#0078D4] dark:text-[#60CDFF]" />
+                <BarChart4 size={14} className="text-blue-600 dark:text-blue-400" />
                 <span>نبض المبيعات اليوم</span>
               </div>
               {hasApp('dashboard') && (
                 <button
                   type="button"
                   onClick={() => onOpenApp('dashboard')}
-                  className={`text-[11px] font-bold ${mutedText} hover:underline`}
+                  className="text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline"
                 >
                   التفاصيل
                 </button>
@@ -353,17 +359,17 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
             </div>
 
             <div className="grid grid-cols-3 gap-2 text-right">
-              <div className={`p-2 rounded-xl border ${subtleBox}`}>
+              <div className={`p-2 rounded-2xl border ${subtleBox}`}>
                 <div className={`text-[10px] ${mutedText}`}>الإجمالي</div>
                 <div className="text-xs font-black tabular-nums mt-0.5 truncate">
                   {todayAmount.toLocaleString()} ر.س
                 </div>
               </div>
-              <div className={`p-2 rounded-xl border ${subtleBox}`}>
+              <div className={`p-2 rounded-2xl border ${subtleBox}`}>
                 <div className={`text-[10px] ${mutedText}`}>الفواتير</div>
                 <div className="text-xs font-black tabular-nums mt-0.5">{todaySales.length}</div>
               </div>
-              <div className={`p-2 rounded-xl border ${subtleBox}`}>
+              <div className={`p-2 rounded-2xl border ${subtleBox}`}>
                 <div className={`text-[10px] ${mutedText}`}>المتوسط</div>
                 <div className="text-xs font-black tabular-nums mt-0.5 truncate">
                   {avgInvoice.toLocaleString()}
@@ -376,7 +382,7 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenApp('pos')}
-                  className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#0078D4] hover:bg-[#106EBE] text-white text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                  className="flex-1 py-1.5 px-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                 >
                   <ShoppingBag size={13} />
                   <span>نقطة البيع</span>
@@ -386,7 +392,7 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenApp('sales_entry')}
-                  className={`flex-1 py-1.5 px-2.5 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${subtleBox}`}
+                  className={`flex-1 py-1.5 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${subtleBox}`}
                 >
                   <span>تسجيل مبيعات</span>
                 </button>
@@ -395,44 +401,67 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
           </div>
         );
 
-      case 'inventory_alert':
+      case 'inventory_alert': {
+        const stockHealthPct =
+          products.length > 0
+            ? Math.max(0, Math.min(100, Math.round(((products.length - lowStockItems.length) / products.length) * 100)))
+            : 100;
         return (
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                <Package size={14} className="text-amber-500" />
+                <Package size={14} className="text-blue-600 dark:text-blue-400" />
                 <span>المخزون والنواقص</span>
               </div>
-              <span className={`text-[11px] font-bold tabular-nums ${lowStockItems.length > 0 ? 'text-amber-500' : 'text-emerald-500'}`}>
-                {lowStockItems.length > 0 ? `${lowStockItems.length} منخفض` : 'المخزون متوازن'}
+              <span
+                className={`text-[11px] font-bold tabular-nums ${
+                  lowStockItems.length > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                {lowStockItems.length > 0 ? `${lowStockItems.length} نقص` : 'المخزون متوازن'}
               </span>
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-right">
-              <div className={`p-2 rounded-xl border ${subtleBox}`}>
+              <div className={`p-2 rounded-2xl border ${subtleBox}`}>
                 <div className={`text-[10px] ${mutedText}`}>إجمالي الأصناف</div>
-                <div className="text-xs font-black tabular-nums mt-0.5">{products.length}</div>
+                <div className="text-xs font-black tabular-nums mt-0.5">{products.length.toLocaleString()}</div>
               </div>
-              <div className={`p-2 rounded-xl border ${subtleBox}`}>
+              <div className={`p-2 rounded-2xl border ${subtleBox}`}>
                 <div className={`text-[10px] ${mutedText}`}>تحت الحد الأدنى</div>
-                <div className={`text-xs font-black tabular-nums mt-0.5 ${lowStockItems.length > 0 ? 'text-amber-500' : ''}`}>
+                <div
+                  className={`text-xs font-black tabular-nums mt-0.5 ${
+                    lowStockItems.length > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'
+                  }`}
+                >
                   {lowStockItems.length}
                 </div>
               </div>
             </div>
+
+            <SegmentedProgress
+              percent={stockHealthPct}
+              segments={10}
+              tone={lowStockItems.length === 0 ? 'green' : stockHealthPct < 75 ? 'red' : 'blue'}
+              size="xs"
+              label="جاهزية المخزون"
+              valueLabel={`${stockHealthPct}%`}
+            />
 
             {lowStockItems.length > 0 && (
               <div className="space-y-1">
                 {lowStockItems.slice(0, 3).map(item => (
                   <div
                     key={item.id}
-                    className={`px-2 py-1 rounded-lg border text-[11px] flex items-center justify-between gap-2 ${subtleBox}`}
+                    className={`px-2 py-1 rounded-xl border text-[11px] flex items-center justify-between gap-2 ${subtleBox}`}
                   >
                     <span className="flex items-center gap-1.5 truncate font-semibold">
-                      <AlertTriangle size={11} className="text-amber-500 shrink-0" />
+                      <AlertTriangle size={11} className="text-red-600 shrink-0" />
                       <span className="truncate">{item.name}</span>
                     </span>
-                    <span className="tabular-nums font-black text-amber-500 shrink-0">{item.stock ?? 0}</span>
+                    <span className="tabular-nums font-black text-red-600 dark:text-red-400 shrink-0">
+                      {item.stock ?? 0}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -443,9 +472,9 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenApp('list')}
-                  className={`flex-1 py-1.5 px-2.5 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${subtleBox}`}
+                  className={`flex-1 py-1.5 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${subtleBox}`}
                 >
-                  <FileText size={13} />
+                  <FileText size={13} className="text-blue-600 dark:text-blue-400" />
                   <span>جرد جديد</span>
                 </button>
               )}
@@ -453,15 +482,16 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenApp('products')}
-                  className={`flex-1 py-1.5 px-2.5 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${subtleBox}`}
+                  className={`flex-1 py-1.5 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${subtleBox}`}
                 >
-                  <Package size={13} />
+                  <Package size={13} className="text-blue-600 dark:text-blue-400" />
                   <span>الأصناف</span>
                 </button>
               )}
             </div>
           </div>
         );
+      }
 
       case 'quick_apps':
         return (
@@ -488,12 +518,7 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
                   onClick={() => onOpenApp(app.id)}
                   className={`p-2 rounded-xl border flex flex-col items-center gap-1.5 text-center transition-colors ${subtleBox}`}
                 >
-                  <div
-                    className="w-7 h-7 rounded-lg flex items-center justify-center text-white shadow-xs shrink-0"
-                    style={{ backgroundColor: app.color }}
-                  >
-                    <app.icon size={14} />
-                  </div>
+                  <RichAppIcon appId={app.id} size={32} className="drop-shadow-xs" />
                   <span className="text-[10px] font-bold line-clamp-1 w-full">{app.label}</span>
                 </button>
               ))}
@@ -523,12 +548,7 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
                   onClick={() => onOpenApp(item.id)}
                   className={`p-2 rounded-xl border flex items-center gap-2 text-right transition-colors ${subtleBox}`}
                 >
-                  <div
-                    className="w-6 h-6 rounded-md flex items-center justify-center text-white shrink-0"
-                    style={{ backgroundColor: item.color }}
-                  >
-                    <item.icon size={12} />
-                  </div>
+                  <RichAppIcon appId={item.id} size={26} className="drop-shadow-xs" />
                   <span className="text-[11px] font-bold truncate">{item.label}</span>
                 </button>
               ))}
@@ -540,6 +560,12 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
       case 'expiry_alerts': {
         const expiredCount = expiryAlerts.filter(a => a.daysLeft <= 0).length;
         const urgent30Count = expiryAlerts.filter(a => a.daysLeft > 0 && a.daysLeft <= 30).length;
+        const expirySafePct =
+          products.length > 0
+            ? Math.max(0, Math.min(100, Math.round(((products.length - expiryAlerts.length) / products.length) * 100)))
+            : expiryAlerts.length === 0
+            ? 100
+            : 0;
         const displayed = expiryAlerts
           .filter(a => {
             if (expiryFilter === 'expired') return a.daysLeft <= 0;
@@ -552,7 +578,7 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                <Clock size={14} className={expiredCount > 0 ? 'text-red-500' : 'text-amber-500'} />
+                <Clock size={14} className={expiredCount > 0 ? 'text-red-600' : 'text-blue-600 dark:text-blue-400'} />
                 <span>تنبيهات الصلاحية</span>
               </div>
               <button
@@ -569,38 +595,47 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
               <button
                 type="button"
                 onClick={() => setExpiryFilter('expired')}
-                className={`p-2 rounded-xl border transition-colors ${
-                  expiryFilter === 'expired' ? 'border-red-500/60 bg-red-500/12' : subtleBox
+                className={`p-2 rounded-2xl border transition-colors ${
+                  expiryFilter === 'expired' ? 'border-red-500/60 bg-red-500/10' : subtleBox
                 }`}
               >
                 <div className={`text-[10px] ${mutedText}`}>منتهي</div>
-                <div className={`text-xs font-black tabular-nums mt-0.5 ${expiredCount > 0 ? 'text-red-500' : ''}`}>
+                <div className={`text-xs font-black tabular-nums mt-0.5 ${expiredCount > 0 ? 'text-red-600 dark:text-red-400' : ''}`}>
                   {expiredCount}
                 </div>
               </button>
               <button
                 type="button"
                 onClick={() => setExpiryFilter('30')}
-                className={`p-2 rounded-xl border transition-colors ${
-                  expiryFilter === '30' ? 'border-amber-500/60 bg-amber-500/12' : subtleBox
+                className={`p-2 rounded-2xl border transition-colors ${
+                  expiryFilter === '30' ? 'border-red-400/60 bg-red-500/8' : subtleBox
                 }`}
               >
                 <div className={`text-[10px] ${mutedText}`}>خلال 30 يوم</div>
-                <div className={`text-xs font-black tabular-nums mt-0.5 ${urgent30Count > 0 ? 'text-amber-500' : ''}`}>
+                <div className={`text-xs font-black tabular-nums mt-0.5 ${urgent30Count > 0 ? 'text-red-600 dark:text-red-400' : ''}`}>
                   {urgent30Count}
                 </div>
               </button>
               <button
                 type="button"
                 onClick={() => setExpiryFilter('all')}
-                className={`p-2 rounded-xl border transition-colors ${
-                  expiryFilter === 'all' ? 'border-[#0078D4]/60 bg-[#0078D4]/12' : subtleBox
+                className={`p-2 rounded-2xl border transition-colors ${
+                  expiryFilter === 'all' ? 'border-blue-500/60 bg-blue-500/10' : subtleBox
                 }`}
               >
                 <div className={`text-[10px] ${mutedText}`}>الإجمالي</div>
                 <div className="text-xs font-black tabular-nums mt-0.5">{expiryAlerts.length}</div>
               </button>
             </div>
+
+            <SegmentedProgress
+              percent={expirySafePct}
+              segments={10}
+              tone={expiredCount > 0 ? 'red' : expiryAlerts.length === 0 ? 'green' : 'blue'}
+              size="xs"
+              label="سلامة الصلاحية"
+              valueLabel={`${expirySafePct}%`}
+            />
 
             {displayed.length === 0 ? (
               <div className={`px-2.5 py-2 rounded-xl border text-[11px] font-semibold text-center ${subtleBox} ${mutedText}`}>
@@ -619,7 +654,7 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
                         onOpenApp('dashboard');
                       }
                     }}
-                    className={`w-full px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center justify-between gap-2 text-right transition-colors ${subtleBox}`}
+                    className={`w-full px-2.5 py-1.5 rounded-xl border text-[11px] flex items-center justify-between gap-2 text-right transition-colors ${subtleBox}`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="font-bold truncate">{alert.productName}</div>
@@ -631,10 +666,10 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
                     <span
                       className={`px-1.5 py-0.5 rounded-md text-[10px] font-black tabular-nums shrink-0 ${
                         alert.daysLeft <= 0
-                          ? 'bg-red-500/15 text-red-500'
+                          ? 'bg-red-500/15 text-red-600 dark:text-red-400'
                           : alert.daysLeft <= 30
-                          ? 'bg-amber-500/15 text-amber-500'
-                          : 'bg-slate-500/15 text-slate-500 dark:text-slate-300'
+                          ? 'bg-red-500/10 text-red-600 dark:text-red-400'
+                          : 'bg-blue-500/12 text-blue-700 dark:text-blue-300'
                       }`}
                     >
                       {alert.daysLeft <= 0 ? 'منتهي' : `${alert.daysLeft} يوم`}
@@ -711,7 +746,7 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
     <div className="flex flex-col gap-2.5 w-full">
       {/* Header Bar */}
       <div
-        className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border backdrop-blur-2xl ${cardSurface}`}
+        className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-[20px] border backdrop-blur-2xl ${cardSurface}`}
       >
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-xs font-black truncate">ويدجت التطبيقات</span>
@@ -721,18 +756,18 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
           <button
             type="button"
             onClick={onOpenPickerModal}
-            className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors ${subtleBox} border`}
+            className={`px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1 transition-colors ${subtleBox} border`}
             title="إضافة أو إزالة ويدجت"
           >
-            <Plus size={12} />
+            <Plus size={12} className="text-blue-600 dark:text-blue-400" />
             <span>إضافة</span>
           </button>
           <button
             type="button"
             onClick={() => setIsEditMode(prev => !prev)}
-            className={`p-1.5 rounded-lg border transition-colors ${
+            className={`p-1.5 rounded-xl border transition-colors ${
               isEditMode
-                ? 'bg-[#0078D4] text-white border-[#0078D4]'
+                ? 'bg-blue-600 text-white border-blue-600'
                 : subtleBox
             }`}
             title={isEditMode ? 'إنهاء الترتيب' : 'إعادة ترتيب وإدارة الويدجت'}
@@ -743,7 +778,7 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
             <button
               type="button"
               onClick={onHideDesktopWidgets}
-              className={`p-1.5 rounded-lg border transition-colors ${subtleBox}`}
+              className={`p-1.5 rounded-xl border transition-colors ${subtleBox}`}
               title="إخفاء شريط الويدجت من سطح المكتب"
             >
               <X size={12} />
@@ -753,7 +788,7 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
             <button
               type="button"
               onClick={onCloseBoard}
-              className={`p-1.5 rounded-lg border transition-colors ${subtleBox}`}
+              className={`p-1.5 rounded-xl border transition-colors ${subtleBox}`}
               title="إغلاق لوحة الويدجت"
             >
               <X size={12} />
@@ -764,12 +799,12 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
 
       {/* Widget Cards */}
       {visibleWidgets.length === 0 ? (
-        <div className={`p-5 rounded-2xl border backdrop-blur-2xl text-center space-y-2.5 ${cardSurface}`}>
+        <div className={`p-5 rounded-[22px] border backdrop-blur-2xl text-center space-y-2.5 ${cardSurface}`}>
           <p className={`text-xs font-semibold ${mutedText}`}>لا توجد ويدجت مفعّلة حالياً</p>
           <button
             type="button"
             onClick={onOpenPickerModal}
-            className="px-3.5 py-1.5 rounded-lg bg-[#0078D4] hover:bg-[#106EBE] text-white text-xs font-bold inline-flex items-center gap-1.5"
+            className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
           >
             <Plus size={13} />
             <span>إضافة ويدجت للتطبيقات</span>
@@ -809,9 +844,9 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
                 setDraggedWidgetId(null);
                 setDragOverWidgetId(null);
               }}
-              className={`p-3.5 rounded-2xl border backdrop-blur-2xl shadow-lg transition-all ${cardSurface} ${
+              className={`p-4 rounded-[22px] border backdrop-blur-2xl transition-all ${cardSurface} ${
                 isDragging ? 'opacity-50 scale-[0.98]' : ''
-              } ${isDragOver ? 'ring-2 ring-[#0078D4] scale-[1.01]' : ''}`}
+              } ${isDragOver ? 'ring-2 ring-blue-600 scale-[1.01]' : ''}`}
             >
               {isEditMode && (
                 <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-black/8 dark:border-white/10">

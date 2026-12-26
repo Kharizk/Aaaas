@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { Minus, Square, Copy, X, Columns2 } from 'lucide-react';
+import { RichAppIcon, RichFolderGlyph } from './AppIcons';
 
 export interface WindowBounds {
   x: number;
@@ -118,10 +119,9 @@ interface DesktopWindowProps {
 }
 
 export const DesktopWindow: React.FC<DesktopWindowProps> = ({
+  id,
   title,
   subtitle,
-  icon: Icon,
-  accentColor = '#0078D4',
   isActive,
   isMinimized,
   isMaximized,
@@ -308,7 +308,7 @@ export const DesktopWindow: React.FC<DesktopWindowProps> = ({
         top: 0,
         left: 0,
         right: 0,
-        bottom: 48,
+        bottom: isMobile ? 64 : 48,
         zIndex,
       }
     : {
@@ -348,11 +348,11 @@ export const DesktopWindow: React.FC<DesktopWindowProps> = ({
         style={containerStyle}
         className={`
           fixed flex flex-col overflow-hidden transition-[opacity,transform] duration-150 ease-out
-          bg-white/95 dark:bg-[#202020]/95 backdrop-blur-2xl text-slate-900 dark:text-slate-100
+          bg-white/98 dark:bg-[#1A1A1E]/96 backdrop-blur-2xl text-[#111111] dark:text-slate-100
           ${effectiveMaximized
             ? 'rounded-none border-0'
-            : 'rounded-xl border border-slate-300/80 dark:border-white/12 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.42)]'}
-          ${isActive && !effectiveMaximized ? 'ring-1 ring-black/5 dark:ring-white/15' : ''}
+            : 'rounded-[22px] border border-[#EEEEEE] dark:border-white/12 shadow-[0_20px_56px_-18px_rgba(0,0,0,0.16)] dark:shadow-[0_24px_64px_-12px_rgba(0,0,0,0.5)]'}
+          ${isActive && !effectiveMaximized ? 'ring-1 ring-black/6 dark:ring-white/15' : ''}
           ${isMinimized
             ? 'opacity-0 scale-95 pointer-events-none invisible'
             : 'opacity-100 scale-100 visible pointer-events-auto'}
@@ -360,25 +360,24 @@ export const DesktopWindow: React.FC<DesktopWindowProps> = ({
           ${isActive && !isMinimized ? 'print:block' : 'print:hidden'}
         `}
       >
-        {/* Windows 11 Mica Title Bar */}
+        {/* Clean Muse White Title Bar */}
         <div
           onPointerDown={startDrag}
           onDoubleClick={() => !isMobile && onMaximizeToggle()}
           className={`
-            h-9 pr-3 pl-0 flex items-center justify-between gap-3 shrink-0 select-none touch-none border-b print:hidden
+            h-10 pr-3 pl-0 flex items-center justify-between gap-3 shrink-0 select-none touch-none border-b print:hidden
             ${isActive
-              ? 'bg-[#F3F3F3]/95 dark:bg-[#202020]/95 border-slate-200/80 dark:border-white/8'
-              : 'bg-[#F9F9F9]/90 dark:bg-[#191919]/90 border-slate-200/50 dark:border-white/5 text-slate-500'}
+              ? 'bg-white/95 dark:bg-[#222228]/95 border-[#EEEEEE] dark:border-white/8'
+              : 'bg-[#FAFAFC]/95 dark:bg-[#18181D]/92 border-[#EEEEEE] dark:border-white/5 text-[#777777]'}
             ${!effectiveMaximized ? 'cursor-grab active:cursor-grabbing' : ''}
           `}
         >
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            <div
-              className="w-5 h-5 rounded-md flex items-center justify-center text-white shrink-0 shadow-xs"
-              style={{ backgroundColor: accentColor }}
-            >
-              <Icon size={12} />
-            </div>
+            {id.startsWith('folder:') ? (
+              <RichFolderGlyph folderId={id.slice('folder:'.length)} size={22} />
+            ) : (
+              <RichAppIcon appId={id} size={22} />
+            )}
             <span className="text-xs font-semibold truncate">{title}</span>
             {subtitle && (
               <>

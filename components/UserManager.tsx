@@ -3,9 +3,10 @@ import React, { useState, useEffect } from 'react';
 import { User, Branch, Permission, ActivityLog } from '../types';
 import { db } from '../services/supabase';
 import { useNotification, useConfirm } from './Notifications';
+import { isSuperOwnerUser, SUPER_OWNER_EMAIL } from '../utils/workspaceContext';
 import { 
   Users, Plus, Trash2, Edit2, Shield, Key, Save, X, Loader2, 
-  Search, CheckCircle2, History, UserCog, Building, Lock
+  Search, CheckCircle2, History, UserCog, Building, Lock, Crown, Mail
 } from 'lucide-react';
 
 interface UserManagerProps {
@@ -45,6 +46,7 @@ export const UserManager: React.FC<UserManagerProps> = ({ currentUser, branches 
   
   // Form State
   const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [role, setRole] = useState<'admin' | 'user'>('user');
@@ -76,16 +78,22 @@ export const UserManager: React.FC<UserManagerProps> = ({ currentUser, branches 
 
   const handleOpenModal = (user?: User) => {
     if (user) {
+        if (isSuperOwnerUser(user) && !isSuperOwnerUser(currentUser)) {
+            notify('لا يمكن تعديل حساب مالك التطبيق إلا من خلال المالك نفسه', 'warning');
+            return;
+        }
         setEditingUser(user);
         setUsername(user.username);
+        setEmail(user.email || (isSuperOwnerUser(user) ? SUPER_OWNER_EMAIL : ''));
         setPassword(user.password || ''); // Warning: In real app, don't fill password
         setFullName(user.fullName);
-        setRole(user.role);
+        setRole(isSuperOwnerUser(user) ? 'admin' : user.role);
         setBranchId(user.branchId || '');
         setSelectedPermissions(user.permissions || []);
     } else {
         setEditingUser(null);
         setUsername('');
+        setEmail('');
         setPassword('');
         setFullName('');
         setRole('user');
@@ -103,17 +111,41 @@ export const UserManager: React.FC<UserManagerProps> = ({ currentUser, branches 
 
   const handleSave = async () => {
       if (!username || !fullName) { notify('يرجى ملء اسم المستخدم والاسم الكامل', 'warning'); return; }
-      if (!editingUser && !password) { notify('كلمة المرور مطلوبة للمستخدم الجديد', 'warning'); return; }
-      
+      const cleanEmail = email.trim().toLowerCase();
+      const cleanUsername = username.trim().toLowerCase();
+      const hasNewPassword = password.trim().length > 0;
+      if (!editingUser && !hasNewPassword && !cleanEmail) {
+          notify('كلمة المرور أو بريد Google مطلوب للمستخدم الجديد', 'warning');
+          return;
+      }
+
+      const editingFixedOwner = Boolean(editingUser && isSuperOwnerUser(editingUser));
+      if (editingFixedOwner && !isSuperOwnerUser(currentUser)) {
+          notify('لا يمكن تعديل حساب مالك التطبيق إلا من خلال المالك نفسه', 'warning');
+          return;
+      }
+      if (!editingFixedOwner && (cleanEmail === SUPER_OWNER_EMAIL || cleanUsername === SUPER_OWNER_EMAIL)) {
+          notify('لا يمكن استخدام بريد مالك التطبيق لحساب آخر', 'warning');
+          return;
+      }
+
+      const finalRole: 'admin' | 'user' = editingFixedOwner ? 'admin' : role;
+      const finalEmail = editingFixedOwner ? SUPER_OWNER_EMAIL : (cleanEmail || undefined);
+
       const userId = editingUser ? editingUser.id : crypto.randomUUID();
+      const resolvedPassword = editingUser
+          ? (hasNewPassword ? password : editingUser.password)
+          : (hasNewPassword ? password : undefined);
       const userData: User = {
           id: userId,
           username,
-          password: password,
+          email: finalEmail,
+          password: resolvedPassword,
           fullName,
-          role,
-          branchId: role === 'admin' ? undefined : (branchId || undefined),
-          permissions: role === 'admin' ? ALL_PERMISSIONS.map(p => p.key) : selectedPermissions,
+          role: finalRole,
+          isOwner: editingFixedOwner || finalEmail === SUPER_OWNER_EMAIL,
+          branchId: finalRole === 'admin' ? undefined : (branchId || undefined),
+          permissions: finalRole === 'admin' ? ALL_PERMISSIONS.map(p => p.key) : selectedPermissions,
           isActive: true
       };
 
@@ -136,6 +168,10 @@ export const UserManager: React.FC<UserManagerProps> = ({ currentUser, branches 
   };
 
   const handleDelete = async (user: User) => {
+      if (isSuperOwnerUser(user)) {
+          notify('لا يمكن حذف حساب مالك التطبيق المثبّت', 'warning');
+          return;
+      }
       if (user.id === currentUser.id) { notify('لا يمكنك حذف حسابك الحالي', 'warning'); return; }
       const ok = await confirm({
           title: 'حذف مستخدم',
@@ -217,17 +253,30 @@ export const UserManager: React.FC<UserManagerProps> = ({ currentUser, branches 
                                     </td>
                                 </tr>
                             ) : (
-                                users.map(user => (
+                                users.map(user => {
+                                    const isOwnerRow = isSuperOwnerUser(user);
+                                    return (
                                     <tr key={user.id} className="hover:bg-sap-highlight/20 transition-colors">
-                                        <td className="p-4 font-mono text-sap-primary">{user.username}</td>
+                                        <td className="p-4">
+                                            <div className="font-mono text-sap-primary">{user.username}</div>
+                                            {user.email && user.email !== user.username && (
+                                                <div className="text-[11px] font-mono text-gray-400 mt-0.5">{user.email}</div>
+                                            )}
+                                        </td>
                                         <td className="p-4">{user.fullName}</td>
                                         <td className="p-4">
-                                            <span className={`px-2 py-1 rounded text-[10px] ${user.role === 'admin' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}`}>
-                                                {user.role === 'admin' ? 'مدير عام' : 'مستخدم'}
-                                            </span>
+                                            {isOwnerRow ? (
+                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[10px] bg-amber-100 text-amber-800 border border-amber-200">
+                                                    <Crown size={12} /> مالك التطبيق
+                                                </span>
+                                            ) : (
+                                                <span className={`px-2 py-1 rounded text-[10px] ${user.role === 'admin' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}`}>
+                                                    {user.role === 'admin' ? 'مدير عام' : 'مستخدم'}
+                                                </span>
+                                            )}
                                         </td>
                                         <td className="p-4">
-                                            {user.role === 'admin' ? 
+                                            {user.role === 'admin' || isOwnerRow ? 
                                                 <span className="text-gray-400 text-xs">كل الفروع</span> : 
                                                 (branches.find(b => b.id === user.branchId)?.name || <span className="text-red-500">غير محدد</span>)
                                             }
@@ -237,10 +286,13 @@ export const UserManager: React.FC<UserManagerProps> = ({ currentUser, branches 
                                         </td>
                                         <td className="p-4 flex justify-center gap-2">
                                             <button onClick={() => handleOpenModal(user)} className="p-2 text-sap-text-variant hover:text-sap-primary hover:bg-sap-highlight rounded"><Edit2 size={16}/></button>
-                                            <button onClick={() => handleDelete(user)} className="p-2 text-red-500 hover:bg-red-50 rounded"><Trash2 size={16}/></button>
+                                            {!isOwnerRow && (
+                                                <button onClick={() => handleDelete(user)} className="p-2 text-red-500 hover:bg-red-50 rounded"><Trash2 size={16}/></button>
+                                            )}
                                         </td>
                                     </tr>
-                                ))
+                                    );
+                                })
                             )}
                         </tbody>
                     </table>
@@ -307,18 +359,42 @@ export const UserManager: React.FC<UserManagerProps> = ({ currentUser, branches 
                                 <input type="text" value={fullName} onChange={e => setFullName(e.target.value)} className="w-full font-bold" />
                             </div>
                             <div className="space-y-1">
-                                <label className="text-xs font-black text-gray-500">كلمة المرور</label>
+                                <label className="text-xs font-black text-gray-500">البريد الإلكتروني (لدخول Google)</label>
                                 <div className="relative">
-                                    <input type="text" value={password} onChange={e => setPassword(e.target.value)} className="w-full font-bold pl-8" placeholder={editingUser ? 'اتركه فارغاً للإبقاء على الحالية' : ''} />
-                                    <Lock size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400"/>
+                                    <input
+                                        type="email"
+                                        value={email}
+                                        onChange={e => setEmail(e.target.value)}
+                                        disabled={Boolean(editingUser && isSuperOwnerUser(editingUser))}
+                                        className="w-full font-bold pl-8 text-left"
+                                        placeholder="user@gmail.com"
+                                    />
+                                    <Mail size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400"/>
                                 </div>
                             </div>
                             <div className="space-y-1">
+                                <label className="text-xs font-black text-gray-500">كلمة المرور</label>
+                                <div className="relative">
+                                    <input type="text" value={password} onChange={e => setPassword(e.target.value)} className="w-full font-bold pl-8" placeholder={editingUser ? 'اتركه فارغاً للإبقاء على الحالية' : 'اختياري عند ربط Google'} />
+                                    <Lock size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400"/>
+                                </div>
+                            </div>
+                            <div className="space-y-1 md:col-span-2">
                                 <label className="text-xs font-black text-gray-500">نوع الحساب</label>
-                                <select value={role} onChange={e => setRole(e.target.value as any)} className="w-full font-bold bg-gray-50">
+                                <select
+                                    value={role}
+                                    onChange={e => setRole(e.target.value as any)}
+                                    disabled={Boolean(editingUser && isSuperOwnerUser(editingUser))}
+                                    className="w-full font-bold bg-gray-50 disabled:opacity-60"
+                                >
                                     <option value="user">مستخدم (موظف/كاشير)</option>
                                     <option value="admin">مدير (Admin)</option>
                                 </select>
+                                {editingUser && isSuperOwnerUser(editingUser) && (
+                                    <p className="text-[11px] font-bold text-amber-700 mt-1 flex items-center gap-1">
+                                        <Crown size={12} /> حساب مالك التطبيق المثبّت ({SUPER_OWNER_EMAIL}) — صلاحيات كاملة دائمة.
+                                    </p>
+                                )}
                             </div>
                         </div>
 
